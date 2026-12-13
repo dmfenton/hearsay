@@ -85,7 +85,7 @@
     {"question": "What's the address for Nina's housewarming?", "expect_any": ["82 harbor"]},
     {"question": "Are swim lessons on this Wednesday?", "expect_any": ["cancel", "no lesson", "no,", "no.", "closed"], "expect_none": ["yes,"]},
     {"question": "Do I still need to get dog food for Omar?", "expect_any": ["no,", "no.", "don't need", "do not need", "not need", "omar ordered", "omar already", "no longer"], "expect_none": ["yes,"]},
-    {"question": "When is the hike with Leo?", "expect_all": ["8"], "expect_any": ["saturday"]},
+    {"question": "When is the hike with Leo?", "expect_all": ["8", "16"], "expect_any": ["saturday"]},
     {"question": "When is my car service appointment?", "expect_any": ["not found"]}
   ]
 }

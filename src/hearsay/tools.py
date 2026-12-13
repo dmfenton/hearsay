@@ -86,8 +86,8 @@ def _day_lines(chat: Chat, indexes: Sequence[int]) -> list[str]:
             lines.append(f"... {index - previous - 1} messages not shown ...")
         message = chat.messages[index]
         moment = local(message.at)
-        if f"{moment:%a %b %-d}" != day:
-            day = f"{moment:%a %b %-d}"
+        if f"{moment:%a %b %-d %Y}" != day:
+            day = f"{moment:%a %b %-d %Y}"
             lines.append(f"{day}:")
         text = _clip(message.text, LOOK_TEXT_CHARS)
         lines.append(f"[{index}] {moment:%H:%M} {message.sender}: {text}")

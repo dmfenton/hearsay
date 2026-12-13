@@ -13,7 +13,7 @@ def test_opening_look_names_the_person_and_topic(world):
     # Starts one message before the first mention, keeps the newest, and is compact.
     assert "Game night at our place" in result
     assert "February it is" in result
-    assert "Thu Dec 31:" in result
+    assert "Thu Dec 31 2026:" in result
 
 
 def test_opening_look_without_a_name_uses_the_busiest_chat(world):

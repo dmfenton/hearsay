@@ -79,10 +79,10 @@ The code for each: [read ahead](src/hearsay/model.py) · [look first](src/hearsa
 
 ## Picks the right model
 
-| Your Mac | Model | Download | Bundled eval |
-| --- | --- | --- | --- |
-| 24 GB or more | Gemma 4 26B-A4B, 4-bit | 14 GB | EVAL_26B |
-| 16 GB | Gemma 4 12B, 4-bit | 9 GB | EVAL_12B |
+| Your Mac | Model | Download | Bundled eval | Per question |
+| --- | --- | --- | --- | --- |
+| 24 GB or more | Gemma 4 26B-A4B, 4-bit | 14 GB | 7/7 | 5–9 s |
+| 16 GB | Gemma 4 12B, 4-bit | 9 GB | 7/7 | 15–29 s |
 
 `hearsay eval` scores a model on [made-up chats](src/hearsay/evals/cases.json) full of the traps
 real plans have: a date that moved and then fell through, a time that changed, an errand someone
