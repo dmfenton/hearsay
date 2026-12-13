@@ -49,7 +49,7 @@ struct SetupView: View {
                     title: "Full Disk Access",
                     detail: "Lets Hearsay read Messages and WhatsApp. Nothing else on your Mac gets it.",
                     done: access.messages,
-                    action: access.messages ? nil : ("Open Settings", access.openFullDiskAccess)
+                    action: access.messages ? nil : ("Open Settings", { access.openFullDiskAccess() })
                 )
                 if !access.messages {
                     DragTile()
@@ -59,7 +59,7 @@ struct SetupView: View {
                     title: "Contacts",
                     detail: "Optional. Shows names instead of phone numbers.",
                     done: access.contacts,
-                    action: access.contacts ? nil : ("Allow", access.askForContacts)
+                    action: access.contacts ? nil : ("Allow", { access.askForContacts() })
                 )
             }
             .padding(.horizontal, 32)
