@@ -116,7 +116,7 @@ enum Export {
                 order.append(chatKey)
                 drafts[chatKey] = Draft(name: statement.string(7))
             }
-            drafts[chatKey]?.known = drafts[chatKey]!.known || sender.known || !statement.string(7).isEmpty
+            if sender.known || !statement.string(7).isEmpty { drafts[chatKey]?.known = true }
             drafts[chatKey]?.messages.append(
                 Message(at: Date(timeIntervalSince1970: seconds + appleEpoch), from: sender.label, text: text))
         }
@@ -181,7 +181,7 @@ enum Export {
                 order.append(jid)
                 drafts[jid] = Draft(name: statement.string(1))
             }
-            drafts[jid]?.known = drafts[jid]!.known || sender.known || jid.hasSuffix("@g.us")
+            if sender.known || jid.hasSuffix("@g.us") { drafts[jid]?.known = true }
             drafts[jid]?.messages.append(
                 Message(at: Date(timeIntervalSinceReferenceDate: statement.double(2)), from: sender.label,
                         text: text))
