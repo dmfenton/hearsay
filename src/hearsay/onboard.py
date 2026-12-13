@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 import os
 import platform
-import plistlib
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from hearsay import feed, model, paths, service
+from hearsay import feed, model, paths, remote, service
+from hearsay.launchd import command, install_agent, remove_agent
 
 BOLD, DIM, GREEN, YELLOW, RESET = "\033[1m", "\033[2m", "\033[32m", "\033[33m", "\033[0m"
 # How long setup waits for you to allow Full Disk Access before it stops waiting.
@@ -28,12 +28,6 @@ def _say(mark: str, text: str, color: str = GREEN) -> None:
 
 def _step(title: str) -> None:
     print(f"\n{BOLD}{title}{RESET}", flush=True)
-
-
-def command() -> str:
-    """The installed `hearsay` launcher, for LaunchAgents and MCP clients."""
-    found = shutil.which("hearsay")
-    return found or str(Path.home() / ".local/bin/hearsay")
 
 
 def memory_gb() -> float:
@@ -76,40 +70,15 @@ def choose_model(requested: str | None) -> str:
     return chosen
 
 
-def _agent(label: str, arguments: list[str], extra: dict[str, object]) -> Path:
-    log = paths.support() / "logs"
-    log.mkdir(mode=0o700, exist_ok=True)
-    plist = paths.launch_agents() / f"{label}.plist"
-    plist.parent.mkdir(parents=True, exist_ok=True)
-    document: dict[str, object] = {
-        "Label": label,
-        "ProgramArguments": arguments,
-        "AssociatedBundleIdentifiers": [paths.BUNDLE_ID],
-        "ProcessType": "Background",
-        "StandardOutPath": str(log / f"{label}.log"),
-        "StandardErrorPath": str(log / f"{label}.log"),
-        **extra,
-    }
-    with plist.open("wb") as handle:
-        plistlib.dump(document, handle)
-    domain = f"gui/{os.getuid()}"
-    subprocess.run(["/bin/launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
-    for _ in range(3):  # launchd can still be tearing the old job down
-        if subprocess.run(["/bin/launchctl", "bootstrap", domain, str(plist)]).returncode == 0:
-            break
-        time.sleep(1)
-    return plist
-
-
 def install_agents() -> None:
     _step("3. Background helpers")
     helper = paths.helper()
     assert helper is not None
     # launchd runs the signed helper itself, so macOS asks for (and remembers) Full Disk Access
     # for Hearsay alone, not for your terminal or your AI app.
-    _agent(paths.EXPORT_LABEL, [str(helper), "--export"], {"RunAtLoad": False})
+    install_agent(paths.EXPORT_LABEL, [str(helper), "--export"], {"RunAtLoad": False})
     _say("✓", "Texts reader: runs only when a question needs fresh texts")
-    _agent(
+    install_agent(
         paths.PREPARE_LABEL,
         [command(), "prepare"],
         {"StartInterval": 900, "RunAtLoad": True, "Nice": 10, "LowPriorityIO": True},
@@ -178,13 +147,19 @@ def _claude_code() -> bool:
 
 
 def connect_clients() -> None:
-    _step("5. Connect Claude")
+    _step("5. Connect your AI apps")
+    found = False
     if _desktop():
+        found = True
         _say("✓", "Claude desktop app (restart it to load Hearsay)")
     if _claude_code():
+        found = True
         _say("✓", "Claude Code")
+    if not found:
+        _say("–", "No local MCP app found on this Mac", DIM)
     snippet = json.dumps({"hearsay": {"command": command(), "args": ["mcp"]}})
-    _say("→", f"Any other MCP client: {snippet}", DIM)
+    _say("→", f"Any other local MCP app: {snippet}", DIM)
+    _say("→", "ChatGPT, claude.ai or your phone: `hearsay remote on` (needs Tailscale)", DIM)
 
 
 def read_ahead() -> None:
@@ -227,14 +202,15 @@ def doctor() -> int:
     prepared = paths.prepared_file()
     saved = prepared.exists()
     _say("✓" if saved else "–", f"Read-ahead file: {'saved' if saved else 'not yet'}")
+    url = remote.url()
+    _say("✓" if url else "–", f"Remote: {'on (hearsay remote url)' if url else 'off'}")
     return 0
 
 
 def uninstall() -> int:
-    domain = f"gui/{os.getuid()}"
-    for label in (paths.EXPORT_LABEL, paths.PREPARE_LABEL):
-        subprocess.run(["/bin/launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
-        (paths.launch_agents() / f"{label}.plist").unlink(missing_ok=True)
+    remote.off(quiet=True)
+    for label in (paths.EXPORT_LABEL, paths.PREPARE_LABEL, paths.SERVE_LABEL):
+        remove_agent(label)
     shutil.rmtree(paths.support(), ignore_errors=True)
     if CLAUDE_DESKTOP_CONFIG.exists():
         config = json.loads(CLAUDE_DESKTOP_CONFIG.read_text())

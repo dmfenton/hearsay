@@ -7,7 +7,7 @@ import json
 import sys
 from collections.abc import Sequence
 
-from hearsay import __version__, feed, onboard, service
+from hearsay import __version__, feed, onboard, remote, service
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
@@ -23,8 +23,14 @@ def _parser() -> argparse.ArgumentParser:
     ask.add_argument("question")
     ask.add_argument("--days", type=int, default=feed.MAX_DAYS, help="How far back (1-30)")
     ask.add_argument("--json", action="store_true", help="Print the result as JSON")
-    commands.add_parser("mcp", help="Run the MCP server (your MCP client starts this)")
-    setup = commands.add_parser("setup", help="Download the model, allow access, connect Claude")
+    commands.add_parser("mcp", help="Run the MCP server over stdio (your AI app starts this)")
+    commands.add_parser("serve", help="Run the MCP server over HTTP on loopback (for remote)")
+    remote = commands.add_parser("remote", help="Reach Hearsay from ChatGPT, claude.ai or a phone")
+    remote.add_argument("action", choices=("on", "off", "url", "rotate"))
+    remote.add_argument(
+        "--tailnet-only", action="store_true", help="Share with your Tailscale devices, not the web"
+    )
+    setup = commands.add_parser("setup", help="Download the model, allow access, connect your AI")
     setup.add_argument("--model", help="An MLX model id to use instead of the automatic pick")
     commands.add_parser("doctor", help="Show what is installed and working")
     commands.add_parser("prepare", help="Pre-read the instructions and chat list (runs on its own)")
@@ -64,6 +70,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         run()
         return 0
+    if args.command == "serve":
+        remote.serve()
+        return 0
+    if args.command == "remote":
+        actions = {"off": remote.off, "url": remote.show, "rotate": remote.rotate}
+        if args.action == "on":
+            return remote.on(tailnet_only=args.tailnet_only)
+        return actions[args.action]()
     if args.command == "setup":
         return onboard.setup(args.model)
     if args.command == "doctor":

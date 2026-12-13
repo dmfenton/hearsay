@@ -1,4 +1,4 @@
-"""The MCP server: one tool, `ask_texts`. Claude sends a question and gets back a short answer.
+"""The MCP server: one tool, `ask_texts`. Your AI sends a question and gets back a short answer.
 
 The answer comes from a separate `hearsay ask` process, so the model's memory (about 15 GB) is
 given back the moment each answer is written instead of sitting in your MCP client all day.
@@ -21,6 +21,9 @@ WhatsApp) with a model that runs on their Mac. You never see the messages, only 
 and the names of the chats it came from. Ask one specific question at a time and name the \
 person and topic, for example "When is dinner with Sam?" or "What did the plumber quote?". \
 An answer takes about 10 seconds."""
+
+# One answer at a time: each loads the model (9 to 14 GB), and two at once would swap.
+_one_at_a_time = asyncio.Lock()
 
 server = MCPServer(name="hearsay", title="Hearsay", instructions=INSTRUCTIONS, version=__version__)
 
@@ -78,7 +81,8 @@ async def ask_texts(question: str, days: int = 30) -> str:
         with Sam on Friday?"
     days: how far back to look, 1 to 30 (default 30).
     """
-    return _reply(await _ask(question, max(1, min(days, 30))))
+    async with _one_at_a_time:
+        return _reply(await _ask(question, max(1, min(days, 30))))
 
 
 def run() -> None:

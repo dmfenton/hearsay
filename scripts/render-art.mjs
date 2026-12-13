@@ -14,7 +14,7 @@ await page.evaluate(() => document.fonts.ready);
 const only = process.argv.slice(2);
 for (const theme of ["light", "dark"]) {
   await page.evaluate((t) => document.body.classList.toggle("dark", t === "dark"), theme);
-  for (const id of ["hero", "how", "speed", "tricks", "term"]) {
+  for (const id of ["hero", "how", "anywhere", "speed", "tricks", "term"]) {
     if (only.length && !only.includes(id)) continue;
     await page.locator(`#${id}`).screenshot({ path: `${out}/${id}-${theme}.png`, omitBackground: true });
   }

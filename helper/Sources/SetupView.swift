@@ -82,7 +82,7 @@ struct SetupView: View {
             Text("Let Hearsay read your texts")
                 .font(Typography.mastheadTitle)
                 .foregroundStyle(Palette.text(scheme))
-            Text("A model on this Mac reads them. Claude only ever sees the answer.")
+            Text("A model on this Mac reads them. Your AI only ever sees the answer.")
                 .font(Typography.pageSubtitle)
                 .foregroundStyle(Palette.secondary(scheme))
         }

@@ -4,7 +4,7 @@
 # 1. Checks this Mac (Apple silicon, macOS 14+).
 # 2. Installs Hearsay.app (signed and notarized) into Applications.
 # 3. Installs the `hearsay` command with uv (installs uv first if you don't have it).
-# 4. Runs `hearsay setup`: model download, Full Disk Access, and connecting Claude.
+# 4. Runs `hearsay setup`: model download, Full Disk Access, and connecting your AI apps.
 set -euo pipefail
 
 repo="dmfenton/hearsay"

@@ -121,18 +121,39 @@
   .bar3 em { margin-left: auto; margin-right: auto; font: 500 12.5px Inter; color: #8a8aa0; font-style: normal; transform: translateX(-26px); }
   pre { padding: 24px 28px 28px; font: 400 15px/1.65 "JetBrains Mono"; color: #efede6; white-space: pre-wrap; }
   .p { color: #8fbd7b; } .g { color: #8fbd7b; } .d { color: #9c978d; } .w { color: #efede6; font-weight: 700; } .y { color: #fbbf24; }
+  /* ---------- anywhere ---------- */
+  #anywhere { padding: 56px; }
+  .reach { margin-top: 34px; display: grid; grid-template-columns: 1fr 210px 1fr; grid-template-rows: auto auto; row-gap: 14px; align-items: stretch; }
+  .apps { display: contents; }
+  .home { grid-column: 3; grid-row: 1 / 3; }
+  .home .node { min-height: 0; }
+  .group { display: flex; flex-direction: column; justify-content: center; background: var(--card); border: .5px solid var(--line); border-radius: var(--r-panel); padding: 20px 22px; box-shadow: var(--shadow); }
+  .group .label { margin-bottom: 12px; }
+  .app { display: flex; align-items: center; gap: 12px; padding: 7px 0; font: 600 15px Inter; }
+  .app .glyph { width: 30px; height: 30px; border-radius: 8px; background: var(--panel); display: grid; place-items: center; font: 600 14px Inter; color: var(--muted); }
+  .app small { margin-left: auto; font: 500 12px "JetBrains Mono"; color: var(--faint); }
+  .pipe { display: contents; }
+  .lane { grid-column: 2; align-self: center; padding: 0 0 0 0; text-align: center; font: 600 11px Inter; letter-spacing: .8px; text-transform: uppercase; color: var(--accent); }
+  .lane::before { content: ""; display: block; height: 2px; margin: 10px 0; background: var(--accent); }
+  .lane.dash::before { background: none; border-top: 2px dashed var(--accent); }
+  .lane span { display: block; font: 400 12.5px/1.4 Inter; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .home { background: var(--mac); border: .5px solid var(--mac-line); border-radius: var(--r-panel); padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .home .label { color: var(--accent); margin-bottom: 4px; } .home .label .dot { background: var(--accent); }
+  .cmd { font: 500 14px "JetBrains Mono"; background: var(--card); border: .5px solid var(--line); border-radius: var(--r-inner); padding: 12px 14px; }
+  .cmd .p { color: var(--accent); }
+  .cmd .u { display: block; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
 </style>
 </head>
 <body>
 
 <section class="art" id="hero">
   <div class="pane claude">
-    <div class="label"><span class="dot"></span>Claude, in the cloud</div>
+    <div class="label"><span class="dot"></span>Your AI assistant</div>
     <div class="ask">Is game night with Theo still on for the 21st?</div>
     <div class="tool">ask_texts <b>→</b> “When is game night with Theo?”</div>
     <div class="reply">No. Priya can't do the 21st and Theo can't do the 27th, so they're picking a date in February.
       <span class="src">From: Theo Grant, Priya Shah · answered on your Mac</span></div>
-    <div class="foot">Claude never sees the thread. Just this.</div>
+    <div class="foot">Your AI never sees the thread. Just this.</div>
   </div>
   <div class="divider"><span>only the answer crosses</span></div>
   <div class="pane mac">
@@ -150,11 +171,11 @@
 
 <section class="art" id="how">
   <div class="kicker">How it works</div>
-  <h2>Claude asks. Your Mac answers.<br>Your texts stay put.</h2>
+  <h2>Your AI asks. Your Mac answers.<br>Your texts stay put.</h2>
   <div class="flow">
     <div class="cloudcol">
-      <div class="qa"><small>Claude sends</small>“When is lunch with Grandpa Joe?”</div>
-      <div class="qa"><small>Claude gets back</small>“Sunday at 1:15. He moved it from noon.”</div>
+      <div class="qa"><small>Your AI sends</small>“When is lunch with Grandpa Joe?”</div>
+      <div class="qa"><small>Your AI gets back</small>“Sunday at 1:15. He moved it from noon.”</div>
     </div>
     <div class="maccol">
       <div class="wall"><span>your mac</span></div>
@@ -165,9 +186,35 @@
     </div>
   </div>
   <div class="facts">
-    <div class="fact"><i>✓</i><span><b>No texts in the cloud.</b> Claude sees a sentence and the chat's name.</span></div>
-    <div class="fact"><i>✓</i><span><b>No access for your terminal or Claude.</b> Only Hearsay.app gets it.</span></div>
-    <div class="fact"><i>✓</i><span><b>No telemetry, no logs.</b> The model download is the only network call.</span></div>
+    <div class="fact"><i>✓</i><span><b>No texts in the cloud.</b> Your AI sees a sentence and the chat's name.</span></div>
+    <div class="fact"><i>✓</i><span><b>No access for your terminal or AI app.</b> Only Hearsay.app gets it.</span></div>
+    <div class="fact"><i>✓</i><span><b>No telemetry, no logs.</b> The model weights are the only download.</span></div>
+  </div>
+</section>
+
+<section class="art" id="anywhere">
+  <div class="kicker">Anywhere</div>
+  <h2>Ask from any AI app.<br>Your texts still stay home.</h2>
+  <div class="reach">
+    <div class="apps">
+      <div class="group" style="grid-column:1;grid-row:1"><div class="label"><span class="dot"></span>On this Mac</div>
+        <div class="app"><div class="glyph">✳</div>Claude Desktop<small>auto</small></div>
+        <div class="app"><div class="glyph">›_</div>Claude Code<small>auto</small></div>
+        <div class="app"><div class="glyph">{ }</div>Any MCP app<small>stdio</small></div></div>
+      <div class="group" style="grid-column:1;grid-row:2"><div class="label"><span class="dot"></span>In the cloud</div>
+        <div class="app"><div class="glyph">◎</div>ChatGPT<small>connector</small></div>
+        <div class="app"><div class="glyph">✳</div>claude.ai and the Claude apps<small>connector</small></div></div>
+    </div>
+    <div class="pipe">
+      <div class="lane" style="grid-row:1">Local<span>starts hearsay mcp</span></div>
+      <div class="lane dash" style="grid-row:2">Tailscale Funnel<span>HTTPS to a secret URL</span></div>
+    </div>
+    <div class="home">
+      <div class="label"><span class="dot"></span>Your Mac</div>
+      <div class="cmd"><span class="p">$</span> hearsay remote on<span class="u">https://your-mac.tail1234.ts.net/mcp/••••••••</span></div>
+      <div class="node"><div class="sym">✦</div><h4>Same one tool</h4><p><span class="mono">ask_texts</span> in, one sentence out. Gemma 4 and your texts never leave.</p></div>
+      <div class="node"><div class="sym">⌁</div><h4>Off with one command</h4><p><span class="mono">hearsay remote off</span>, or <span class="mono">rotate</span> for a new URL.</p></div>
+    </div>
   </div>
 </section>
 

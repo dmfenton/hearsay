@@ -10,6 +10,8 @@ BUNDLE_ID = "net.dmfenton.hearsay"
 EXPORT_LABEL = f"{BUNDLE_ID}.export"
 # Reads the instructions and chat list ahead of questions (see model.prepare).
 PREPARE_LABEL = f"{BUNDLE_ID}.prepare"
+# Serves the MCP tool over HTTP on this Mac's loopback, for `hearsay remote` (see remote.py).
+SERVE_LABEL = f"{BUNDLE_ID}.serve"
 APP_NAMES = ("/Applications/Hearsay.app", "~/Applications/Hearsay.app")
 
 
@@ -28,6 +30,11 @@ def export_file() -> Path:
 def prepared_file() -> Path:
     """The model's saved read of the instructions and chat list."""
     return support() / "prepared.safetensors"
+
+
+def remote_file() -> Path:
+    """The remote URL's secret and how it is shared (owner-only)."""
+    return support() / "remote.json"
 
 
 def settings_file() -> Path:
