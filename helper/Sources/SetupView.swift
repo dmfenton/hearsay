@@ -88,7 +88,7 @@ struct SetupView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Spacing.pageMargin)
-        .padding(.top, Spacing.extraLarge)
+        .padding(.top, Spacing.small)
         .padding(.bottom, Spacing.section)
     }
 
