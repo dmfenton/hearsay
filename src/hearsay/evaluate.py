@@ -1,0 +1,83 @@
+"""`hearsay eval`: score a model on made-up chats full of the traps real plans have.
+
+A plan moved and then turned down, a time changed, an errand no longer needed, a cancellation
+in a group chat, a question the texts don't answer, and a busy chat that is only noise.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from importlib import resources
+from typing import Any
+
+from hearsay import agent
+from hearsay.feed import Chat, from_rows
+from hearsay.model import MlxModel
+
+
+class Traced:
+    """Prints each model reply (shortened) to stderr, to see how an answer went."""
+
+    def __init__(self, model: agent.ChatModel) -> None:
+        self._model = model
+
+    def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
+        reply = self._model.chat(messages, max_tokens)
+        print("   >", " ".join(reply.split())[:240], file=sys.stderr, flush=True)
+        return reply
+
+
+def synthetic(document: Mapping[str, Any]) -> tuple[datetime, tuple[Chat, ...]]:
+    now = datetime.fromisoformat(document["now"])
+    chats = tuple(
+        Chat(
+            id=f"c{index:08x}",
+            service="whatsapp" if raw.get("service") == "whatsapp" else "imessage",
+            name=raw["name"],
+            messages=from_rows(raw["messages"] * int(raw.get("repeat", 1)), now),
+        )
+        for index, raw in enumerate(document["chats"], start=1)
+    )
+    return now, chats
+
+
+def cases() -> Mapping[str, Any]:
+    text = resources.files("hearsay").joinpath("evals/cases.json").read_text()
+    loaded: Mapping[str, Any] = json.loads(text)
+    return loaded
+
+
+def passed(case: Mapping[str, Any], answer: str) -> bool:
+    text = answer.casefold()
+    return (
+        all(term in text for term in case.get("expect_all", []))
+        and (not case.get("expect_any") or any(term in text for term in case["expect_any"]))
+        and not any(term in text for term in case.get("expect_none", []))
+    )
+
+
+def run(model: agent.ChatModel, document: Mapping[str, Any]) -> int:
+    now, chats = synthetic(document)
+    score = 0
+    for case in document["cases"]:
+        started = time.monotonic()
+        result = agent.ask(model, chats, case["question"], now=now)
+        ok = passed(case, result.answer)
+        score += ok
+        seconds = time.monotonic() - started
+        mark = "\033[32m✓\033[0m" if ok else "\033[31m✗\033[0m"
+        print(f"{mark} {seconds:5.1f}s  {case['question']}\n          {result.answer}")
+    print(f"\nscore: {score}/{len(document['cases'])}")
+    return score
+
+
+def main(model_id: str, *, trace: bool = False) -> int:
+    loaded = MlxModel(model_id)
+    model: agent.ChatModel = Traced(loaded) if trace else loaded
+    document = cases()
+    score = run(model, document)
+    return 0 if score == len(document["cases"]) else 1

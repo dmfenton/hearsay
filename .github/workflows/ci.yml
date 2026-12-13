@@ -1,0 +1,22 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.12
+      - run: uv run ruff check src tests && uv run ruff format --check src tests
+      - run: uv run mypy
+      - run: uv run pytest -q
+  helper:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Type-check the helper app
+        run: xcrun swiftc -typecheck -swift-version 5 -parse-as-library -target arm64-apple-macos14.0 helper/Sources/*.swift
+      - run: bash -n install.sh helper/build.sh

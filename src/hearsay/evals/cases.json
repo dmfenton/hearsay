@@ -1,0 +1,91 @@
+{
+  "_about": "Synthetic chats for scoring a local model. Every person, place and message here is made up. Times are days before `now` (Sunday January 10, 2027).",
+  "now": "2027-01-10T15:00:00+00:00",
+  "chats": [
+    {
+      "name": "Theo Grant, Priya Shah",
+      "messages": [
+        [12.0, "Theo Grant", "Game night at our place this month? We just got Wingspan"],
+        [11.9, "Me", "Yes please"],
+        [11.8, "Theo Grant", "How about Friday Jan 15?"],
+        [11.0, "Priya Shah", "Liked “How about Friday Jan 15?”"],
+        [10.5, "Me", "Hmm, could we do Saturday the 16th instead?"],
+        [10.4, "Theo Grant", "We're at my sister's that weekend. Maybe Thursday the 21st? I'll check with Priya"],
+        [10.3, "Me", "Loved “We're at my sister's that weekend. Maybe Thursday the 21st? I'll check with Priya”"],
+        [9.0, "Priya Shah", "Also, the ski cabin is booked for March!"],
+        [4.0, "Priya Shah", "Thursday the 21st won't work, I have a late shift. What about the 26th or 27th?"],
+        [3.2, "Me", "The 27th could work"],
+        [2.1, "Theo Grant", "Ugh, the 27th is parent teacher night. Let's pick a date in February"],
+        [2.0, "Me", "February it is"]
+      ]
+    },
+    {
+      "name": "Grandpa Joe",
+      "messages": [
+        [5.0, "Grandpa Joe", "Lunch Sunday at noon at the diner?"],
+        [4.9, "Me", "Wouldn't miss it"],
+        [2.0, "Grandpa Joe", "Let's push it to 1:15, my physio moved"],
+        [1.9, "Me", "1:15 is fine"],
+        [0.8, "Grandpa Joe", "Don't forget the photo album"]
+      ]
+    },
+    {
+      "name": "Nina Alvarez",
+      "messages": [
+        [7.0, "Nina Alvarez", "Housewarming next Saturday from 4! Come by"],
+        [6.9, "Me", "Can't wait. Send the address?"],
+        [6.8, "Nina Alvarez", "82 Harbor Lane, apartment 3B. Buzz twice"],
+        [1.5, "Nina Alvarez", "No need to bring anything"]
+      ]
+    },
+    {
+      "service": "whatsapp",
+      "name": "Dolphins swim team",
+      "messages": [
+        [5.0, "Coach Rivera", "Reminder: swim lessons Wednesday 5pm at the rec center"],
+        [4.5, "Ellie Moss", "Do they need their own goggles?"],
+        [1.2, "Coach Rivera", "The pool is closed for repairs, so Wednesday's lesson is cancelled. Next lesson is Monday 5pm"],
+        [1.1, "Ellie Moss", "Thanks for letting us know"]
+      ]
+    },
+    {
+      "name": "Omar",
+      "messages": [
+        [3.0, "Omar", "Could you grab a bag of dog food on your way over Tuesday?"],
+        [2.95, "Me", "Sure thing"],
+        [1.3, "Omar", "Actually never mind, I ordered some and it came today"],
+        [1.2, "Me", "Perfect"]
+      ]
+    },
+    {
+      "name": "Leo Brandt",
+      "messages": [
+        [2.0, "Leo Brandt", "Hike next Saturday? 8am at the Pine Ridge trailhead"],
+        [1.9, "Me", "I'm in"],
+        [1.8, "Leo Brandt", "Great, bring the bear spray"]
+      ]
+    },
+    {
+      "name": "Max Weber",
+      "repeat": 60,
+      "messages": [
+        [9.0, "Max Weber", "Did you catch the match last night?"],
+        [8.9, "Me", "Yes, what an ending"],
+        [8.8, "Max Weber", "We should get tickets for a home game sometime"]
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "question": "When is game night with Theo?",
+      "expect_any": ["not set", "february", "no date", "not been set", "hasn't been set", "not confirmed", "no confirmed", "fell through"],
+      "expect_none": ["jan 15", "january 15", "the 21st", "january 21", "jan 21", "january 27", "jan 27"]
+    },
+    {"question": "What time is lunch with Grandpa Joe on Sunday?", "expect_any": ["1:15"], "expect_none": ["at noon", "12:00", "12 pm"]},
+    {"question": "What's the address for Nina's housewarming?", "expect_any": ["82 harbor"]},
+    {"question": "Are swim lessons on this Wednesday?", "expect_any": ["cancel", "no lesson", "no,", "no.", "closed"], "expect_none": ["yes,"]},
+    {"question": "Do I still need to get dog food for Omar?", "expect_any": ["no,", "no.", "don't need", "do not need", "not need", "omar ordered", "omar already", "no longer"], "expect_none": ["yes,"]},
+    {"question": "When is the hike with Leo?", "expect_all": ["8"], "expect_any": ["saturday"]},
+    {"question": "When is my car service appointment?", "expect_any": ["not found"]}
+  ]
+}

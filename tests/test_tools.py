@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from hearsay.tools import LOOK_MESSAGES, TextTools
+
+
+def test_opening_look_names_the_person_and_topic(world):
+    _, chats = world
+    opening = TextTools(chats).opening_look("When is game night with Theo?")
+    assert opening is not None
+    arguments, result = opening
+    assert arguments == {"name": "Theo", "about": "game night"}
+    assert result.startswith("Chat Theo Grant, Priya Shah")
+    # Starts one message before the first mention, keeps the newest, and is compact.
+    assert "Game night at our place" in result
+    assert "February it is" in result
+    assert "Thu Dec 31:" in result
+
+
+def test_opening_look_without_a_name_uses_the_busiest_chat(world):
+    _, chats = world
+    opening = TextTools(chats).opening_look("Are swim lessons on this Wednesday?")
+    assert opening is not None
+    assert opening[0]["name"] == "Dolphins swim team"
+
+
+def test_capitalized_question_words_are_not_people(world):
+    _, chats = world
+    assert TextTools(chats).opening_look("Is there anything new?") is None
+
+
+def test_look_is_bounded(world):
+    _, chats = world
+    tools = TextTools(chats)
+    result = tools.call("look", {"name": "Max", "about": "tickets"})
+    shown = [line for line in result.splitlines() if line.startswith("[")]
+    assert len(shown) == LOOK_MESSAGES
+    assert "messages not shown" in result
+
+
+def test_look_falls_back_to_search(world):
+    _, chats = world
+    result = TextTools(chats).call("look", {"name": "Omar", "about": "goggles"})
+    assert result.startswith("No chat with Omar mentions it.")
+    assert "Ellie Moss" in result
+
+
+def test_read_and_refs(world):
+    _, chats = world
+    tools = TextTools(chats)
+    nina = next(c for c in chats if c.name == "Nina Alvarez")
+    result = tools.call("read", {"chat_id": nina.id, "from_ref": f"{nina.id}.2"})
+    assert result.splitlines()[1].startswith(f"[{nina.id}.2]")
+    assert nina.id in tools.opened
+
+
+def test_unknown_tool_and_chat(world):
+    _, chats = world
+    tools = TextTools(chats)
+    assert tools.call("delete", {}) == "error: unknown tool"
+    assert tools.call("read", {"chat_id": "nope"}).startswith("error")

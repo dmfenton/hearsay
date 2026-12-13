@@ -1,0 +1,51 @@
+"""Where Hearsay keeps its files. Everything lives in one owner-only folder on this Mac."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+BUNDLE_ID = "net.dmfenton.hearsay"
+# The helper app holds Full Disk Access; launchd runs it so macOS attributes the read to it.
+EXPORT_LABEL = f"{BUNDLE_ID}.export"
+# Reads the instructions and chat list ahead of questions (see model.prepare).
+PREPARE_LABEL = f"{BUNDLE_ID}.prepare"
+APP_NAMES = ("/Applications/Hearsay.app", "~/Applications/Hearsay.app")
+
+
+def support() -> Path:
+    override = os.environ.get("HEARSAY_HOME")
+    root = Path(override) if override else Path.home() / "Library/Application Support/Hearsay"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return root
+
+
+def export_file() -> Path:
+    """The helper's latest read of your chats (owner-only, replaced on every refresh)."""
+    return support() / "texts.json"
+
+
+def prepared_file() -> Path:
+    """The model's saved read of the instructions and chat list."""
+    return support() / "prepared.safetensors"
+
+
+def settings_file() -> Path:
+    return support() / "settings.json"
+
+
+def app() -> Path | None:
+    for name in APP_NAMES:
+        path = Path(name).expanduser()
+        if path.exists():
+            return path
+    return None
+
+
+def helper() -> Path | None:
+    found = app()
+    return found / "Contents/MacOS/Hearsay" if found else None
+
+
+def launch_agents() -> Path:
+    return Path.home() / "Library/LaunchAgents"
