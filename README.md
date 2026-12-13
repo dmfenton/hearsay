@@ -32,7 +32,10 @@ One command. It installs the signed, notarized helper app, downloads the model o
 through Full Disk Access, and connects Claude Desktop and Claude Code.
 
 <p align="center">
-  <img src="docs/images/setup-window.png" width="560" alt="Hearsay's setup window: drag Hearsay into Full Disk Access">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-window-dark.png">
+    <img src="docs/images/setup-window.png" width="560" alt="Hearsay's setup window: drag Hearsay into Full Disk Access">
+  </picture>
 </p>
 
 ## How it works
