@@ -37,6 +37,11 @@ final class Access: ObservableObject {
     }
 }
 
+extension Color {
+    /// Hearsay's purple, from the app icon.
+    static let brand = Color(red: 0.43, green: 0.30, blue: 0.90)
+}
+
 struct SetupView: View {
     @StateObject private var access = Access()
 
@@ -67,6 +72,7 @@ struct SetupView: View {
             footer
         }
         .background(.background)
+        .tint(.brand)
         .animation(.spring(duration: 0.35), value: access.messages)
         .animation(.spring(duration: 0.35), value: access.contacts)
     }
@@ -119,7 +125,7 @@ struct StepRow: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(done ? Color.green : Color.accentColor.opacity(0.15))
+                    .fill(done ? Color.green : Color.brand.opacity(0.15))
                     .frame(width: 30, height: 30)
                 if done {
                     Image(systemName: "checkmark")
@@ -129,7 +135,7 @@ struct StepRow: View {
                 } else {
                     Text("\(number)")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Color.brand)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -172,7 +178,7 @@ struct DragTile: View {
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                .foregroundStyle(Color.accentColor.opacity(0.6))
+                .foregroundStyle(Color.brand.opacity(0.6))
         )
         .contentShape(Rectangle())
         .onDrag { NSItemProvider(object: bundle as NSURL) }
