@@ -37,18 +37,14 @@ final class Access: ObservableObject {
     }
 }
 
-extension Color {
-    /// Hearsay's purple, from the app icon.
-    static let brand = Color(red: 0.43, green: 0.30, blue: 0.90)
-}
-
 struct SetupView: View {
     @StateObject private var access = Access()
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            VStack(spacing: 14) {
+            VStack(spacing: Spacing.row) {
                 StepRow(
                     number: 1,
                     title: "Full Disk Access",
@@ -67,54 +63,60 @@ struct SetupView: View {
                     action: access.contacts ? nil : ("Allow", { access.askForContacts() })
                 )
             }
-            .padding(.horizontal, 32)
-            .padding(.vertical, 24)
+            .padding(.horizontal, Spacing.pageMargin)
+            .padding(.bottom, Spacing.section)
             footer
         }
-        .background(.background)
-        .tint(.brand)
-        .animation(.spring(duration: 0.35), value: access.messages)
-        .animation(.spring(duration: 0.35), value: access.contacts)
+        .background(Palette.surface(scheme))
+        .tint(Palette.accent(scheme))
+        .animation(Motion.layout, value: access.messages)
+        .animation(Motion.layout, value: access.contacts)
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.small) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 84, height: 84)
-                .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+                .frame(width: 64, height: 64)
+                .padding(.bottom, Spacing.small)
             Text("Let Hearsay read your texts")
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .font(Typography.mastheadTitle)
+                .foregroundStyle(Palette.text(scheme))
             Text("A model on this Mac reads them. Claude only ever sees the answer.")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
+                .font(Typography.pageSubtitle)
+                .foregroundStyle(Palette.secondary(scheme))
         }
-        .padding(.top, 36)
-        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Spacing.pageMargin)
+        .padding(.top, Spacing.extraLarge)
+        .padding(.bottom, Spacing.section)
     }
 
     private var footer: some View {
-        HStack {
-            Image(systemName: access.messages ? "checkmark.seal.fill" : "lock.fill")
-                .foregroundStyle(access.messages ? .green : .secondary)
+        HStack(spacing: Spacing.small) {
+            Image(systemName: access.messages ? "checkmark.circle.fill" : "lock.fill")
+                .foregroundStyle(access.messages ? Palette.accent(scheme) : Palette.tertiary(scheme))
+                .contentTransition(.symbolEffect(.replace))
             Text(access.messages
                  ? "All set. You can close this window and go back to Terminal."
                  : "Your texts never leave this Mac.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .font(Typography.meta)
+                .foregroundStyle(Palette.secondary(scheme))
             Spacer()
             if access.messages {
                 Button("Done") { NSApp.terminate(nil) }
+                    .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 16)
-        .background(.quaternary.opacity(0.5))
+        .padding(.horizontal, Spacing.pageMargin)
+        .padding(.vertical, Spacing.medium)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.divider(scheme)).frame(height: 0.5) }
     }
 }
 
 struct StepRow: View {
+    @Environment(\.colorScheme) private var scheme
     let number: Int
     let title: String
     let detail: String
@@ -122,63 +124,73 @@ struct StepRow: View {
     let action: (String, () -> Void)?
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Spacing.row) {
             ZStack {
                 Circle()
-                    .fill(done ? Color.green : Color.brand.opacity(0.15))
-                    .frame(width: 30, height: 30)
+                    .fill(done ? Palette.accent(scheme) : Palette.subtle(scheme))
+                    .frame(width: 28, height: 28)
                 if done {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Palette.onAccent(scheme))
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     Text("\(number)")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.brand)
+                        .font(Typography.sectionLabel)
+                        .foregroundStyle(Palette.secondary(scheme))
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold))
-                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+            .animation(Motion.pop, value: done)
+            VStack(alignment: .leading, spacing: Spacing.titleToMeta) {
+                Text(title)
+                    .font(Typography.rowTitleEmphasis)
+                    .foregroundStyle(Palette.text(scheme))
+                Text(detail)
+                    .font(Typography.meta)
+                    .foregroundStyle(Palette.secondary(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: Spacing.row)
             if let action {
                 Button(action.0, action: action.1)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
+                    .buttonStyle(PrimaryButtonStyle())
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quaternary.opacity(0.4)))
+        .frame(minHeight: Spacing.rowMinHeight)
+        .padding(Spacing.medium)
+        .modifier(PanelBackground())
     }
 }
 
 /// Drag the app straight into the Full Disk Access list.
 struct DragTile: View {
+    @Environment(\.colorScheme) private var scheme
     private let bundle = Bundle.main.bundleURL
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.row) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: bundle.path))
                 .resizable()
-                .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
+                .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: Spacing.titleToMeta) {
                 Text("Drag Hearsay into the list")
-                    .font(.system(size: 13, weight: .medium))
-                Text("Or click + in Settings and choose Hearsay in Applications, then switch it on.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(Typography.rowTitleEmphasis)
+                    .foregroundStyle(Palette.text(scheme))
+                Text("Or click + in Settings, choose Hearsay in Applications, and switch it on.")
+                    .font(Typography.meta)
+                    .foregroundStyle(Palette.secondary(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Image(systemName: "hand.draw")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.tertiary(scheme))
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                .foregroundStyle(Color.brand.opacity(0.6))
+        .padding(Spacing.medium)
+        .background(Radius.shape(Radius.panel).fill(Palette.accent(scheme).opacity(scheme == .dark ? 0.10 : 0.06)))
+        .overlay(
+            Radius.shape(Radius.panel)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                .foregroundStyle(Palette.accent(scheme).opacity(0.5))
         )
         .contentShape(Rectangle())
         .onDrag { NSItemProvider(object: bundle as NSURL) }

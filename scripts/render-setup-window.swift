@@ -1,7 +1,7 @@
 // Renders docs/images/setup-window{,-dark}.png from the real SetupView, offscreen.
 //
 //   out=$(mktemp -d); xcrun swiftc -parse-as-library -module-name Snap -framework Contacts \
-//     -framework SwiftUI -lsqlite3 helper/Sources/{SetupView,Export,ContactNames,ReadOnlySQLite}.swift \
+//     -framework SwiftUI -lsqlite3 helper/Sources/{SetupView,Design,Export,ContactNames,ReadOnlySQLite}.swift \
 //     scripts/render-setup-window.swift -o "$out/snap" && "$out/snap" docs/images dist/Hearsay.app/Contents/Resources/AppIcon.icns
 //
 // Build into a temporary folder: the renderer gives its own folder the app icon so the drag tile shows it.

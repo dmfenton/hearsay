@@ -6,55 +6,62 @@
 <meta charset="utf-8">
 <style>
   :root {
-    --bg: #ffffff; --ink: #0f0f1a; --muted: #5d5d73; --faint: #9a9ab0; --line: #e6e6ef;
-    --panel: #f6f6fb; --card: #ffffff; --accent: #6d4ce6; --accent2: #a855f7; --ok: #16a34a;
-    --bubble-me: #6d4ce6; --bubble-them: #ececf3; --shadow: 0 1px 2px rgba(20,10,60,.06), 0 12px 32px rgba(20,10,60,.10);
-    --mac: #f3f0ff; --mac-line: #d9d0ff; --cloud: #f6f6fb;
+    /* FentonDesignSystem 1.4.0 roles with the warm paper and forest palette. */
+    --bg: #f6f5f1; --ink: #1a1b18; --muted: #5f5e56; --faint: #6a665d; --line: #dddbd4;
+    --panel: #eae9e3; --card: #fefdfa; --accent: #2c6241; --accent2: #2c6241; --on-accent: #ffffff;
+    --emphasis: #b5681e; --ok: #2c6241;
+    --bubble-me: #2c6241; --bubble-them: #eae9e3; --shadow: 0 4px 16px rgba(0,0,0,.04);
+    --mac: #edf1ea; --mac-line: #c9d6c6; --cloud: #fefdfa;
+    --r-panel: 14px; --r-inner: 8px;
   }
   .dark {
-    --bg: #0d0d14; --ink: #f2f2f8; --muted: #a3a3b8; --faint: #6b6b82; --line: #26263a;
-    --panel: #15151f; --card: #1b1b28; --accent: #9b7bff; --accent2: #c084fc; --ok: #4ade80;
-    --bubble-me: #7c5cf0; --bubble-them: #262636; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.45);
-    --mac: #18142b; --mac-line: #3a2f6b; --cloud: #15151f;
+    --bg: #14130f; --ink: #efede6; --muted: #b8b4a9; --faint: #9c978d; --line: #37342f;
+    --panel: #2d2b27; --card: #201e1c; --accent: #8fbd7b; --accent2: #8fbd7b; --on-accent: #11200f;
+    --emphasis: #eda855; --ok: #8fbd7b;
+    --bubble-me: #8fbd7b; --bubble-them: #2d2b27; --shadow: none;
+    --mac: #1a1f17; --mac-line: #34452f; --cloud: #201e1c;
   }
+  @font-face { font-family: "Source Serif 4"; font-weight: 400; src: url(fonts/source-serif-4-latin-400-normal.woff2); }
+  @font-face { font-family: "Source Serif 4"; font-weight: 600; src: url(fonts/source-serif-4-latin-600-normal.woff2); }
+  @font-face { font-family: "Source Serif 4"; font-weight: 700; src: url(fonts/source-serif-4-latin-700-normal.woff2); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Inter, -apple-system, sans-serif; color: var(--ink); background: transparent;
          -webkit-font-smoothing: antialiased; }
   .art { background: var(--bg); padding: 56px; width: 1200px; }
   .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-  h2 { font: 700 34px/1.15 "Inter Display", Inter; letter-spacing: -0.02em; }
-  .kicker { font: 600 13px Inter; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  h2 { font: 700 36px/1.15 "Source Serif 4", "New York", Georgia, serif; letter-spacing: -0.01em; margin-top: 8px; }
+  .kicker { font: 600 12px Inter; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
 
   /* ---------- hero ---------- */
   #hero { display: grid; grid-template-columns: 1.08fr 64px 0.92fr; align-items: stretch; padding: 48px; }
-  .pane { border-radius: 22px; padding: 28px; position: relative; }
-  .claude { display: flex; flex-direction: column; background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--line); }
-  .mac { background: var(--mac); border: 1.5px solid var(--mac-line); }
-  .label { font: 600 12px Inter; letter-spacing: .1em; text-transform: uppercase; color: var(--faint);
+  .pane { border-radius: var(--r-panel); padding: 28px; position: relative; }
+  .claude { display: flex; flex-direction: column; background: var(--card); box-shadow: var(--shadow); border: 0.5px solid var(--line); }
+  .mac { background: var(--mac); border: 0.5px solid var(--mac-line); }
+  .label { font: 600 12px Inter; letter-spacing: .8px; text-transform: uppercase; color: var(--faint);
            display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
   .label .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
   .mac .label { color: var(--accent); } .mac .label .dot { background: var(--accent); }
   .ask { margin-left: auto; width: fit-content; max-width: 80%; background: var(--panel); border: 1px solid var(--line);
-         padding: 13px 17px; border-radius: 18px 18px 4px 18px; font: 500 17px/1.4 Inter; }
+         padding: 13px 17px; border-radius: 18px 18px 4px 18px; font: 500 17px/1.4 Inter; border-width: .5px; }
   .tool { margin: 18px 0; display: inline-flex; align-items: center; gap: 10px; font: 500 13px "JetBrains Mono";
-          color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+          color: var(--muted); background: var(--panel); border: .5px solid var(--line); border-radius: var(--r-inner); padding: 8px 12px; }
   .tool b { color: var(--accent); font-weight: 600; }
-  .reply { font: 400 17px/1.55 Inter; color: var(--ink); }
-  .reply .src { display: block; margin-top: 12px; font-size: 13px; color: var(--faint); }
+  .reply { font: 400 19px/1.5 "Source Serif 4", Georgia, serif; color: var(--ink); }
+  .reply .src { display: block; margin-top: 12px; font: 400 13px Inter; color: var(--faint); }
   .foot { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); font: 500 13px Inter; color: var(--faint); }
   .divider { position: relative; display: flex; align-items: center; justify-content: center; }
   .divider::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 50%; border-left: 2px dashed var(--mac-line); }
   .divider span { position: relative; writing-mode: vertical-rl; transform: rotate(180deg); background: var(--bg);
-                  padding: 14px 4px; font: 600 11px Inter; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+                  padding: 14px 4px; font: 600 11px Inter; letter-spacing: .8px; text-transform: uppercase; color: var(--accent); }
   .thread { display: flex; flex-direction: column; gap: 7px; filter: blur(0.2px); }
   .b { max-width: 78%; padding: 8px 12px; border-radius: 15px; font: 400 13.5px/1.35 Inter; }
   .b.them { background: var(--bubble-them); color: var(--ink); border-bottom-left-radius: 4px; }
-  .b.me { background: var(--bubble-me); color: #fff; margin-left: auto; border-bottom-right-radius: 4px; }
+  .b.me { background: var(--bubble-me); color: var(--on-accent); margin-left: auto; border-bottom-right-radius: 4px; }
   .b .who { display: block; font-size: 11px; font-weight: 600; color: var(--faint); margin-bottom: 2px; }
-  .chip { margin-top: 20px; display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--mac-line);
-          border-radius: 14px; padding: 12px 14px; }
-  .chip .ic { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent2));
-              display: grid; place-items: center; color: #fff; font: 700 15px Inter; }
+  .chip { margin-top: 20px; display: flex; align-items: center; gap: 12px; background: var(--card); border: .5px solid var(--line);
+          border-radius: var(--r-inner); box-shadow: var(--shadow); padding: 12px 14px; }
+  .chip .ic { width: 36px; height: 36px; border-radius: 8px; background: var(--accent);
+              display: grid; place-items: center; color: var(--on-accent); font: 700 15px Inter; }
   .chip .t { font: 600 14px Inter; } .chip .s { font: 400 12.5px Inter; color: var(--muted); }
   .chip .time { margin-left: auto; font: 600 13px "JetBrains Mono"; color: var(--accent); }
   .lock { position: absolute; top: 26px; right: 26px; font: 500 12px Inter; color: var(--muted); display: flex; gap: 6px; align-items: center; }
@@ -62,23 +69,23 @@
   /* ---------- how it works ---------- */
   #how { padding: 56px 56px 48px; }
   .flow { margin-top: 36px; display: grid; grid-template-columns: 220px 1fr; gap: 0; align-items: stretch; }
-  .cloudcol { background: var(--cloud); border: 1px solid var(--line); border-radius: 22px 0 0 22px; border-right: none; padding: 26px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
-  .maccol { background: var(--mac); border: 1.5px solid var(--mac-line); border-radius: 0 22px 22px 0; padding: 26px 26px 26px 0; display: grid;
+  .cloudcol { background: var(--cloud); border: .5px solid var(--line); border-radius: 14px 0 0 14px; border-right: none; padding: 26px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  .maccol { background: var(--mac); border: .5px solid var(--mac-line); border-radius: 0 14px 14px 0; padding: 26px 26px 26px 0; display: grid;
             grid-template-columns: 48px repeat(4, 1fr); gap: 14px; align-items: stretch; position: relative; }
   .wall { align-self: stretch; border-left: 2px dashed var(--accent); position: relative; }
   .wall span { position: absolute; top: 50%; left: -11px; transform: translateY(-50%) rotate(180deg); writing-mode: vertical-rl;
-               background: var(--mac); padding: 10px 2px; font: 600 10.5px Inter; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
-  .node { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; min-height: 150px; box-shadow: var(--shadow); position: relative; }
-  .node h4 { font: 650 15px Inter; margin: 10px 0 6px; } .node p { font: 400 12.5px/1.45 Inter; color: var(--muted); }
+               background: var(--mac); padding: 10px 2px; font: 600 10.5px Inter; letter-spacing: .8px; text-transform: uppercase; color: var(--accent); }
+  .node { background: var(--card); border: .5px solid var(--line); border-radius: 8px; padding: 16px; min-height: 150px; box-shadow: var(--shadow); position: relative; }
+  .node h4 { font: 600 15px Inter; margin: 10px 0 6px; } .node p { font: 400 12.5px/1.45 Inter; color: var(--muted); }
   .node .n { font: 600 11px "JetBrains Mono"; color: var(--accent); }
-  .node .sym { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 20px; font-weight: 700;
-               background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+  .node .sym { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-size: 20px; font-weight: 700;
+               background: var(--accent); color: var(--on-accent); }
   .arrow { position: absolute; right: -14px; top: 50%; transform: translateY(-50%); width: 14px; height: 2px; background: var(--accent); z-index: 2; }
   .arrow::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left: 6px solid var(--accent); border-right: 0; }
-  .qa { font: 500 13px Inter; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
-  .qa small { display: block; font: 600 10.5px Inter; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin-bottom: 4px; }
+  .qa { font: 400 15px/1.4 "Source Serif 4", Georgia, serif; padding: 12px 14px; border-radius: 8px; border: .5px solid var(--line); background: var(--bg); }
+  .qa small { display: block; font: 600 10.5px Inter; letter-spacing: .8px; text-transform: uppercase; color: var(--faint); margin-bottom: 4px; }
   .facts { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .fact { font: 500 14px/1.4 Inter; color: var(--muted); display: flex; gap: 10px; }
+  .fact { font: 400 14px/1.45 Inter; color: var(--muted); display: flex; gap: 10px; }
   .fact b { color: var(--ink); font-weight: 600; } .fact i { font-style: normal; color: var(--ok); font-weight: 700; }
 
   /* ---------- speed ---------- */
@@ -87,20 +94,20 @@
   .row { display: grid; grid-template-columns: 290px 1fr; gap: 22px; align-items: center; }
   .row .what { font: 600 15px Inter; } .row .what span { display: block; font: 400 12.5px/1.4 Inter; color: var(--muted); margin-top: 3px; }
   .track { position: relative; height: 44px; }
-  .bar { height: 44px; border-radius: 11px; background: var(--line); display: flex; align-items: center; justify-content: flex-end; padding-right: 14px;
+  .bar { height: 44px; border-radius: 8px; background: var(--panel); display: flex; align-items: center; justify-content: flex-end; padding-right: 14px;
          font: 700 17px "JetBrains Mono"; color: var(--muted); }
-  .bar.win { background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff; }
+  .bar.win { background: var(--accent); color: var(--on-accent); }
   .scale { margin-top: 12px; margin-left: 312px; display: flex; justify-content: space-between; font: 500 11.5px "JetBrains Mono"; color: var(--faint); }
   .note { margin-top: 26px; font: 400 13px Inter; color: var(--faint); }
 
   /* ---------- tricks ---------- */
   #tricks { padding: 56px; }
   .grid { margin-top: 30px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .trick { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+  .trick { background: var(--card); border: .5px solid var(--line); border-radius: 14px; padding: 22px; box-shadow: var(--shadow); }
   .trick .num { font: 600 12px "JetBrains Mono"; color: var(--accent); }
-  .trick h4 { font: 650 17px/1.25 Inter; margin: 10px 0 8px; letter-spacing: -0.01em; }
+  .trick h4 { font: 600 19px/1.25 "Source Serif 4", Georgia, serif; margin: 10px 0 8px; }
   .trick p { font: 400 13.5px/1.5 Inter; color: var(--muted); }
-  .ledger { margin-top: 14px; font-size: 12px; line-height: 1.6; color: var(--accent); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .ledger { margin-top: 14px; font-size: 12px; line-height: 1.6; color: var(--accent); background: var(--bg); border: .5px solid var(--line); border-radius: 8px; padding: 8px 12px; }
   .viz { margin-top: 14px; height: 44px; display: flex; gap: 3px; align-items: flex-end; }
   .viz .k { flex: 1; border-radius: 3px; background: var(--line); }
   .viz .k.on { background: var(--accent); }
@@ -108,12 +115,12 @@
 
   /* ---------- terminal ---------- */
   #term { padding: 48px; }
-  .window { background: #12121b; border-radius: 16px; box-shadow: 0 24px 60px rgba(20,10,60,.28); overflow: hidden; border: 1px solid #2a2a3c; }
-  .bar3 { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: #1a1a26; }
+  .window { background: #14130f; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.08), 0 24px 48px rgba(0,0,0,.12); overflow: hidden; border: .5px solid #37342f; }
+  .bar3 { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: #201e1c; }
   .bar3 i { width: 12px; height: 12px; border-radius: 50%; display: block; }
   .bar3 em { margin-left: auto; margin-right: auto; font: 500 12.5px Inter; color: #8a8aa0; font-style: normal; transform: translateX(-26px); }
-  pre { padding: 24px 28px 28px; font: 400 15px/1.65 "JetBrains Mono"; color: #d8d8e6; white-space: pre-wrap; }
-  .p { color: #a78bfa; } .g { color: #4ade80; } .d { color: #7c7c94; } .w { color: #fff; font-weight: 700; } .y { color: #fbbf24; }
+  pre { padding: 24px 28px 28px; font: 400 15px/1.65 "JetBrains Mono"; color: #efede6; white-space: pre-wrap; }
+  .p { color: #8fbd7b; } .g { color: #8fbd7b; } .d { color: #9c978d; } .w { color: #efede6; font-weight: 700; } .y { color: #fbbf24; }
 </style>
 </head>
 <body>
@@ -130,7 +137,7 @@
   <div class="divider"><span>only the answer crosses</span></div>
   <div class="pane mac">
     <div class="label"><span class="dot"></span>Your Mac</div>
-    <div class="lock">🔒 never uploaded</div>
+    <div class="lock">never uploaded</div>
     <div class="thread">
       <div class="b them"><span class="who">Theo</span>Maybe Thursday the 21st? I'll check with Priya</div>
       <div class="b them"><span class="who">Priya</span>Thursday the 21st won't work, I have a late shift. What about the 27th?</div>
