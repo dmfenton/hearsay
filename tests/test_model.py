@@ -37,3 +37,22 @@ def test_next_turns_builds_from_template_pieces():
     users = [{"role": "user", "content": "x"}]
     assert next_turns(render, system, users, "") == "</><user>x</><assistant>"
     assert next_turns(render, system, users, "</>") == "<user>x</><assistant>"
+
+
+def test_available_memory_from_vm_stat(monkeypatch):
+    import subprocess
+
+    from hearsay import service
+
+    sample = (
+        "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+        "Pages free:                               65536.\n"
+        "Pages active:                            100000.\n"
+        "Pages inactive:                           65536.\n"
+        "Pages speculative:                            0.\n"
+        "Pages purgeable:                              0.\n"
+    )
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, sample, "")
+    )
+    assert service.available_gb() == 2.0

@@ -92,6 +92,20 @@ class MlxModel:
         self._stop_text = ""
         self._prepared = prepared
 
+    def _key(self, system: str) -> str:
+        head = self._render([{"role": "system", "content": system}], False)
+        return hashlib.sha256(head.encode()).hexdigest()
+
+    def is_prepared(self, system: str) -> bool:
+        """The saved read-ahead already matches this prompt (reads only the file's header)."""
+        if self._prepared is None or not self._prepared.exists():
+            return False
+        try:
+            _, metadata = self._caches.load_prompt_cache(str(self._prepared), return_metadata=True)
+        except Exception:
+            return False
+        return bool(metadata.get("key") == self._key(system))
+
     def prepare(self, system: str) -> bool:
         """Read the system prompt ahead of any question and save that work to `prepared`
         (owner-only). False when the saved work already matches this prompt."""
