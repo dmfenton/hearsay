@@ -24,7 +24,9 @@ PORT = 8765
 # limit: 32 random bytes (256 bits) makes the URL's secret unguessable.
 TOKEN_BYTES = 32
 TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
-Scope = Literal["funnel", "serve"]
+# funnel: the public internet; serve: your tailnet only; loopback: your own tunnel points here.
+Scope = Literal["funnel", "serve", "loopback"]
+SCOPES = ("funnel", "serve", "loopback")
 BOLD, DIM, RESET = "\033[1m", "\033[2m", "\033[0m"
 
 
@@ -32,7 +34,7 @@ BOLD, DIM, RESET = "\033[1m", "\033[2m", "\033[0m"
 class Remote:
     token: str
     port: int = PORT
-    scope: Scope | None = None  # funnel: the public internet; serve: your tailnet only
+    scope: Scope | None = None
     host: str | None = None  # this Mac's Tailscale name, e.g. mac.tail1234.ts.net
 
 
@@ -44,7 +46,7 @@ def load() -> Remote:
         return Remote(
             token=str(saved["token"]),
             port=int(saved.get("port") or PORT),
-            scope=saved.get("scope") if saved.get("scope") in ("funnel", "serve") else None,
+            scope=saved.get("scope") if saved.get("scope") in SCOPES else None,
             host=saved.get("host") or None,
         )
     except (OSError, ValueError, KeyError, TypeError):
@@ -68,6 +70,8 @@ def url(remote: Remote | None = None) -> str | None:
     if not paths.remote_file().exists() and remote is None:
         return None
     remote = remote or load()
+    if remote.scope == "loopback":
+        return f"http://127.0.0.1:{remote.port}{endpoint(remote)}"
     if remote.scope is None or remote.host is None:
         return None
     return f"https://{remote.host}{endpoint(remote)}"
@@ -119,6 +123,26 @@ def _unshare(cli: str, scope: Scope) -> None:
     subprocess.run([cli, scope, "--https=443", "off"], capture_output=True)
 
 
+def _serve_agent() -> None:
+    install_agent(paths.SERVE_LABEL, [command(), "serve"], {"RunAtLoad": True, "KeepAlive": True})
+
+
+def on_loopback() -> int:
+    """Serve on this Mac only, for a tunnel you run yourself (Cloudflare Tunnel, ngrok…)."""
+    remote = load()
+    if remote.scope in ("funnel", "serve") and (cli := tailscale()):
+        _unshare(cli, remote.scope)
+    _serve_agent()
+    remote = save(replace(remote, scope="loopback", host=None))
+    print(f"\n{BOLD}Hearsay is serving on this Mac at:{RESET}\n\n  {url(remote)}\n")
+    print(
+        f"Point your tunnel at http://127.0.0.1:{remote.port}, then add {DIM}/mcp/<secret>{RESET}"
+    )
+    print("to its address, e.g. cloudflared tunnel --url http://127.0.0.1:8765")
+    print(f"{DIM}The path is the password. Stop: hearsay remote off{RESET}")
+    return 0
+
+
 def on(tailnet_only: bool = False) -> int:
     cli = tailscale()
     if cli is None:
@@ -131,9 +155,9 @@ def on(tailnet_only: bool = False) -> int:
         return 1
     remote = load()
     scope: Scope = "serve" if tailnet_only else "funnel"
-    if remote.scope and remote.scope != scope:
+    if remote.scope in ("funnel", "serve") and remote.scope != scope:
         _unshare(cli, remote.scope)
-    install_agent(paths.SERVE_LABEL, [command(), "serve"], {"RunAtLoad": True, "KeepAlive": True})
+    _serve_agent()
     if not _share(cli, scope, remote.port):
         print("Tailscale didn't share the port. Follow its message above, then rerun.")
         return 1
@@ -150,7 +174,7 @@ def off(quiet: bool = False) -> int:
     if paths.remote_file().exists():
         remote = load()
         cli = tailscale()
-        if remote.scope and cli:
+        if remote.scope in ("funnel", "serve") and cli:
             _unshare(cli, remote.scope)
         save(replace(remote, scope=None))
     remove_agent(paths.SERVE_LABEL)

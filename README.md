@@ -68,64 +68,73 @@ The code for each: [read ahead](src/hearsay/model.py) · [look first](src/hearsa
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/anywhere-dark.png">
-  <img alt="Local apps start Hearsay directly; ChatGPT and claude.ai reach it through Tailscale Funnel at a secret URL" src="docs/images/anywhere-light.png">
+  <img alt="Local apps start Hearsay directly; ChatGPT and claude.ai reach it through Tailscale or Cloudflare at a secret URL" src="docs/images/anywhere-light.png">
 </picture>
 
 Then just ask. *"Is game night with Theo still on?"* *"What's Nina's new address?"*
 
-### Claude
+### On this Mac: simplest and most private
 
-- **Claude Desktop and Claude Code:** `hearsay setup` adds Hearsay to both. Restart Claude Desktop.
-- **claude.ai, and Claude on your phone:** run [`hearsay remote on`](#host-it-with-tailscale), then
-  in Claude open **Settings → Connectors → Add custom connector**, name it Hearsay and paste the
-  URL. Leave authentication off: the secret is in the URL. Connectors you add on claude.ai also
-  show up in the Claude apps on your phone.
+Apps on the same Mac start Hearsay themselves. Nothing listens on the network.
 
-### ChatGPT
-
-ChatGPT only talks to MCP servers on the internet, so run
-[`hearsay remote on`](#host-it-with-tailscale) first. Then:
-
-1. **Settings → Apps → Advanced settings**: turn on **Developer mode**.
-2. **Settings → Apps → Create app**: name it Hearsay, paste the URL, choose
-   **No authentication**, and confirm you trust it.
-3. In a chat, pick Hearsay from the **+** menu and ask.
-
-Menu names move around; OpenAI's [developer mode guide](https://developers.openai.com/api/docs/guides/developer-mode)
-has the current ones.
-
-### Any other MCP app
-
-Local apps start Hearsay themselves:
+| App | How |
+| --- | --- |
+| Claude Desktop | `hearsay setup` adds it. Restart the app. |
+| Claude Code | `hearsay setup` adds it. |
+| Cursor | `hearsay setup` adds it. |
+| LM Studio | `hearsay setup` adds it. Restart the app. Pair it with a local model and nothing leaves the Mac at all. |
+| Any other MCP app | Add this to its MCP settings. |
 
 ```json
 { "hearsay": { "command": "~/.local/bin/hearsay", "args": ["mcp"] } }
 ```
 
-Apps that take a URL use the one from `hearsay remote on`, over streamable HTTP.
+### From the cloud: claude.ai, ChatGPT, your phone
 
-### Host it with Tailscale
+Cloud apps can only reach an MCP server at a public HTTPS address. Get one with
+[Tailscale or Cloudflare](#give-your-mac-an-address), then add the URL:
 
-Cloud apps need an HTTPS address. [Tailscale](https://tailscale.com/download/mac) gives your Mac
-one, free, without opening your router.
+- **claude.ai and the Claude apps:** **Settings → Connectors → Add custom connector**. Name it
+  Hearsay, paste the URL, no authentication. It shows up in Claude on your phone too.
+- **ChatGPT:** **Settings → Apps → Advanced settings**, turn on **Developer mode**. Then
+  **Settings → Apps → Create app**: name it Hearsay, paste the URL, choose **No authentication**,
+  and confirm you trust it. In a chat, pick Hearsay from the **+** menu. Menu names move around;
+  OpenAI's [developer mode guide](https://developers.openai.com/api/docs/guides/developer-mode)
+  has the current ones.
+- **Anything else** that takes an MCP URL over streamable HTTP.
+
+### Give your Mac an address
+
+**Tailscale (recommended).** [Install it](https://tailscale.com/download/mac), sign in, then:
 
 ```sh
-hearsay remote on                  # public HTTPS via Tailscale Funnel, for ChatGPT and claude.ai
+hearsay remote on                  # public HTTPS through Tailscale Funnel
 hearsay remote on --tailnet-only   # only your own Tailscale devices (Tailscale Serve)
-hearsay remote url                 # show the URL again
-hearsay remote rotate              # new secret; the old URL stops working
-hearsay remote off
 ```
 
-`remote on` runs `hearsay serve` on `127.0.0.1:8765` in the background and shares it with
-`tailscale funnel`. The first time, Tailscale may print a link to turn on HTTPS and Funnel for
-your tailnet. You get a URL like `https://your-mac.tail1234.ts.net/mcp/<secret>`.
+You get a URL like `https://your-mac.tail1234.ts.net/mcp/<secret>`. The first time, Tailscale
+may print a link to turn on HTTPS and Funnel for your tailnet. Free, stable, no router changes.
 
-- **The URL is the password.** Anything without the 43-character secret gets a 404. Don't
-  share it; `rotate` if it leaks.
+**Cloudflare Tunnel.** If you'd rather use Cloudflare:
+
+```sh
+hearsay remote on --own-tunnel     # serves on 127.0.0.1:8765 and prints the secret path
+cloudflared tunnel --url http://127.0.0.1:8765
+```
+
+Paste the `trycloudflare.com` address it prints, followed by `/mcp/<secret>`. That quick-tunnel
+address changes every time `cloudflared` starts; for one that stays put, set up a
+[named tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
+on your own domain pointing at `http://127.0.0.1:8765`. The same works for ngrok or any tunnel.
+
+**Either way:**
+
+- **The URL is the password.** Anything without the 43-character secret gets a 404. Don't share
+  it. `hearsay remote rotate` makes a new one and the old URL stops working.
 - **Only questions come in, only sentences go out.** The model and your texts stay on the Mac,
   and it answers one question at a time.
-- **Your Mac has to be awake.** A sleeping Mac can't answer.
+- **Your Mac has to be awake.** `hearsay remote url` shows the URL again; `hearsay remote off`
+  stops serving.
 
 ### Terminal, Siri and Shortcuts
 
@@ -169,6 +178,7 @@ Swap in any MLX model with `hearsay setup --model <id>`.
 hearsay ask "question"   answer from your texts, here
 hearsay setup            model, permissions, AI apps (safe to re-run)
 hearsay remote on|off    reach Hearsay from ChatGPT, claude.ai or your phone
+hearsay serve            the MCP server over HTTP on 127.0.0.1 (remote runs it for you)
 hearsay doctor           what's installed and working
 hearsay eval             score the model on the bundled synthetic chats
 hearsay uninstall        remove agents, files and MCP entries
@@ -187,4 +197,4 @@ Needs Xcode for the helper. Releases are signed with a Developer ID and notarize
 
 ---
 
-<p align="center"><sub>MIT · Not affiliated with Apple, Google, Meta, Anthropic, OpenAI or Tailscale</sub></p>
+<p align="center"><sub>MIT · Not affiliated with Apple, Google, Meta, Anthropic, OpenAI, Tailscale or Cloudflare</sub></p>

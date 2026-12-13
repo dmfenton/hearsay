@@ -17,9 +17,14 @@ from hearsay.launchd import command, install_agent, remove_agent
 BOLD, DIM, GREEN, YELLOW, RESET = "\033[1m", "\033[2m", "\033[32m", "\033[33m", "\033[0m"
 # How long setup waits for you to allow Full Disk Access before it stops waiting.
 ACCESS_WAIT_SECONDS = 600
-CLAUDE_DESKTOP_CONFIG = (
-    Path.home() / "Library/Application Support/Claude/claude_desktop_config.json"
-)
+# Desktop apps that read an `mcpServers` JSON file. Setup adds Hearsay to the ones installed.
+MCP_CONFIGS = {
+    "Claude desktop app (restart it)": (
+        "~/Library/Application Support/Claude/claude_desktop_config.json"
+    ),
+    "Cursor": "~/.cursor/mcp.json",
+    "LM Studio (restart it)": "~/.lmstudio/mcp.json",
+}
 
 
 def _say(mark: str, text: str, color: str = GREEN) -> None:
@@ -121,17 +126,35 @@ def grant_access() -> bool:
     return True
 
 
-def _desktop() -> bool:
-    if not CLAUDE_DESKTOP_CONFIG.parent.exists():
-        return False
+def _read_config(path: Path) -> dict[str, object] | None:
+    """The app's config, {} if it has none yet, or None if it can't be read safely."""
+    if not path.exists():
+        return {}
     try:
-        config = json.loads(CLAUDE_DESKTOP_CONFIG.read_text())
+        config = json.loads(path.read_text())
     except (OSError, ValueError):
-        config = {}
-    servers = config.setdefault("mcpServers", {})
+        return None
+    return config if isinstance(config, dict) else None
+
+
+def add_to_config(path: Path) -> bool:
+    """Add Hearsay to one app's mcpServers, leaving everything else in the file as it was."""
+    if not path.parent.exists():
+        return False
+    config = _read_config(path)
+    servers = config.setdefault("mcpServers", {}) if config is not None else None
+    if not isinstance(servers, dict):
+        return False
     servers["hearsay"] = {"command": command(), "args": ["mcp"]}
-    CLAUDE_DESKTOP_CONFIG.write_text(json.dumps(config, indent=2) + "\n")
+    path.write_text(json.dumps(config, indent=2) + "\n")
     return True
+
+
+def remove_from_config(path: Path) -> None:
+    config = _read_config(path)
+    servers = config.get("mcpServers") if config else None
+    if isinstance(servers, dict) and servers.pop("hearsay", None) is not None:
+        path.write_text(json.dumps(config, indent=2) + "\n")
 
 
 def _claude_code() -> bool:
@@ -149,9 +172,10 @@ def _claude_code() -> bool:
 def connect_clients() -> None:
     _step("5. Connect your AI apps")
     found = False
-    if _desktop():
-        found = True
-        _say("✓", "Claude desktop app (restart it to load Hearsay)")
+    for name, config in MCP_CONFIGS.items():
+        if add_to_config(Path(config).expanduser()):
+            found = True
+            _say("✓", name)
     if _claude_code():
         found = True
         _say("✓", "Claude Code")
@@ -159,7 +183,7 @@ def connect_clients() -> None:
         _say("–", "No local MCP app found on this Mac", DIM)
     snippet = json.dumps({"hearsay": {"command": command(), "args": ["mcp"]}})
     _say("→", f"Any other local MCP app: {snippet}", DIM)
-    _say("→", "ChatGPT, claude.ai or your phone: `hearsay remote on` (needs Tailscale)", DIM)
+    _say("→", "ChatGPT, claude.ai or your phone: `hearsay remote on` (see the README)", DIM)
 
 
 def read_ahead() -> None:
@@ -212,10 +236,8 @@ def uninstall() -> int:
     for label in (paths.EXPORT_LABEL, paths.PREPARE_LABEL, paths.SERVE_LABEL):
         remove_agent(label)
     shutil.rmtree(paths.support(), ignore_errors=True)
-    if CLAUDE_DESKTOP_CONFIG.exists():
-        config = json.loads(CLAUDE_DESKTOP_CONFIG.read_text())
-        config.get("mcpServers", {}).pop("hearsay", None)
-        CLAUDE_DESKTOP_CONFIG.write_text(json.dumps(config, indent=2) + "\n")
+    for config in MCP_CONFIGS.values():
+        remove_from_config(Path(config).expanduser())
     if claude := shutil.which("claude"):
         subprocess.run([claude, "mcp", "remove", "--scope", "user", "hearsay"], capture_output=True)
     print("Removed Hearsay's agents, files and MCP entries.")

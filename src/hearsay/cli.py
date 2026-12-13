@@ -27,8 +27,14 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("serve", help="Run the MCP server over HTTP on loopback (for remote)")
     remote = commands.add_parser("remote", help="Reach Hearsay from ChatGPT, claude.ai or a phone")
     remote.add_argument("action", choices=("on", "off", "url", "rotate"))
-    remote.add_argument(
+    reach = remote.add_mutually_exclusive_group()
+    reach.add_argument(
         "--tailnet-only", action="store_true", help="Share with your Tailscale devices, not the web"
+    )
+    reach.add_argument(
+        "--own-tunnel",
+        action="store_true",
+        help="Serve on 127.0.0.1 only, for your own tunnel (Cloudflare Tunnel, ngrok)",
     )
     setup = commands.add_parser("setup", help="Download the model, allow access, connect your AI")
     setup.add_argument("--model", help="An MLX model id to use instead of the automatic pick")
@@ -75,6 +81,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "remote":
         actions = {"off": remote.off, "url": remote.show, "rotate": remote.rotate}
+        if args.action == "on" and args.own_tunnel:
+            return remote.on_loopback()
         if args.action == "on":
             return remote.on(tailnet_only=args.tailnet_only)
         return actions[args.action]()

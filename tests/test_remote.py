@@ -96,3 +96,8 @@ def test_serve_answers_only_at_the_secret_path(home):
         assert "hearsay setup" in json.loads(answered)["result"]["content"][0]["text"]
     finally:
         process.kill()
+
+
+def test_own_tunnel_url_is_loopback():
+    shared = remote.save(replace(remote.load(), scope="loopback", host=None))
+    assert remote.url() == f"http://127.0.0.1:{shared.port}/mcp/{shared.token}"
