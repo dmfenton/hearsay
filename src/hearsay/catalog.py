@@ -49,6 +49,16 @@ class ChatSummary:
         return row if self.mentions is None else f"{row} | {self.mentions} mention it"
 
 
+def people(chat: Chat) -> str:
+    """The chat's people for a heading: at most MAX_PARTICIPANTS names, then how many more.
+    A big group can have hundreds of members; listing them all filled a real prompt with ~20k
+    tokens of names."""
+    everyone = participants(chat)
+    shown = ", ".join(everyone[:MAX_PARTICIPANTS])
+    more = len(everyone) - MAX_PARTICIPANTS
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
 def _row(chat: Chat, mention: str | None) -> ChatSummary:
     wanted = words(mention) if mention else set()
     count = sum(wanted <= words(m.text) for m in chat.messages) if wanted else None

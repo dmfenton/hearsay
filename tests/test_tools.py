@@ -58,3 +58,18 @@ def test_unknown_tool_and_chat(world):
     tools = TextTools(chats)
     assert tools.call("delete", {}) == "error: unknown tool"
     assert tools.call("read", {"chat_id": "nope"}).startswith("error")
+
+
+def test_headings_cap_a_big_groups_people():
+    """A group with hundreds of members shows a few names and a count, not every name."""
+    from datetime import UTC, datetime
+
+    from hearsay.catalog import MAX_PARTICIPANTS, people
+    from hearsay.feed import Chat, Message
+
+    at = datetime(2027, 1, 10, tzinfo=UTC)
+    messages = tuple(Message(at=at, sender=f"Person {i}", text="hi") for i in range(300))
+    chat = Chat(id="c1", service="imessage", name="Big", known=True, messages=messages)
+    line = people(chat)
+    assert line.endswith(f"and {300 - MAX_PARTICIPANTS} more")
+    assert line.count(",") == MAX_PARTICIPANTS - 1

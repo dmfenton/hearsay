@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from hearsay.catalog import MAX_ROWS, local, summarize, words
+from hearsay.catalog import MAX_ROWS, local, people, summarize, words
 from hearsay.feed import Chat, Message, participants
 
 # Tool results share the model's context with every earlier step; these keep a full search of
@@ -161,8 +161,7 @@ class TextTools:
         after = len(chat.messages) - start - len(part)
         next_ref = f"{chat.id}.{start + len(part)}"
         tail = [f"{after} newer messages; read from [{next_ref}]"] if after else []
-        people = ", ".join(participants(chat))
-        return "\n".join([f"Chat {chat.name} with {people}:", *lines, *tail])
+        return "\n".join([f"Chat {chat.name} with {people(chat)}:", *lines, *tail])
 
     def opening_look(self, question: str) -> tuple[dict[str, str], str] | None:
         """`look`, run by code before the model's first call, so a plain question needs only the
@@ -218,6 +217,6 @@ class TextTools:
         if len(indexes) > LOOK_MESSAGES:
             skipped = len(indexes) - LOOK_MESSAGES
             indexes = indexes[:LOOK_FIRST] + indexes[LOOK_FIRST + skipped :]
-        people = ", ".join(participants(chat))
-        heading = f"Chat {chat.name} with {people} (chat_id {chat.id}), from the first mention:"
+        who = people(chat)
+        heading = f"Chat {chat.name} with {who} (chat_id {chat.id}), from the first mention:"
         return "\n".join([heading, *_day_lines(chat, indexes)])
