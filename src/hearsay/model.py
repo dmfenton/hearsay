@@ -27,11 +27,14 @@ class Choice:
     min_memory_gb: int
 
 
-# Both score every case of the bundled eval. Gemma 4 26B-A4B is a mixture of experts: it reads
-# like a 26B model and runs like a 4B one, so it is the faster of the two where it fits.
+# The smallest models that pass the bundled eval, picked for memory while answering (between
+# questions none is loaded). Gemma 4 E4B (QAT, 4-bit) scores 7/7 at about 7 GB, three times
+# faster than the 12B (also 7/7, about 10 GB, `hearsay setup --model`). On Macs with less than
+# 16 GB, Gemma 4 E2B (about 3 GB) scores 6/7: it can lead with a superseded date in a long
+# back-and-forth. The 26B mixture of experts needs 14 GB and swapped a busy 24 GB Mac.
 MODELS = (
-    Choice("mlx-community/gemma-4-26b-a4b-it-4bit", "Gemma 4 26B-A4B (4-bit)", 14.0, 24),
-    Choice("mlx-community/gemma-4-12B-it-OptiQ-4bit", "Gemma 4 12B (4-bit)", 9.0, 16),
+    Choice("mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit", "Gemma 4 E4B (4-bit QAT)", 7.5, 16),
+    Choice("mlx-community/gemma-4-e2b-it-4bit", "Gemma 4 E2B (4-bit)", 3.6, 8),
 )
 DEFAULT_MODEL = MODELS[0].id
 # Tokens per prefill pass (mlx_lm generate_step's default).

@@ -7,9 +7,9 @@ from hearsay.turns import continuation, next_turns
 
 def test_choose_by_memory():
     assert choose(24).id == MODELS[0].id
-    assert choose(36).id == MODELS[0].id
-    assert choose(16).id == MODELS[1].id
+    assert choose(16).id == MODELS[0].id
     assert choose(8).id == MODELS[1].id
+    assert all(c.gigabytes < 8 for c in MODELS)  # no default model needs a big Mac
 
 
 def test_reply_complete_stops_at_a_whole_call():

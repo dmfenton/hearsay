@@ -6,6 +6,7 @@ import fcntl
 import json
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -40,22 +41,25 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
         raise InputError("days_out_of_range")
     started = time.monotonic()
     now = datetime.now(UTC)
-    texts = feed.load(days=days, now=now)
-    if texts.state == "unavailable":
-        return {"status": "texts_unavailable", "sources": dict(texts.sources)}
-    with one_model(wait=True):
-        try:
-            model = MlxModel(model_id(), paths.prepared_file(), agent.PREFIX)
-        except ModelUnavailable as error:
-            return {"status": "model_unavailable", "reason": str(error)}
-        result = agent.ask(model, texts.chats, question, now=now)
+    # The helper's fresh read of the texts (several seconds) runs while the model loads.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        reading = pool.submit(feed.load, days=days, now=now)
+        with one_model(wait=True):
+            try:
+                model = MlxModel(model_id(), paths.prepared_file(), agent.PREFIX)
+            except ModelUnavailable as error:
+                return {"status": "model_unavailable", "reason": str(error)}
+            texts = reading.result()
+            if texts.state == "unavailable":
+                return {"status": "texts_unavailable", "sources": dict(texts.sources)}
+            result = agent.ask(model, texts.chats, question, now=now)
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
 
 
 @contextmanager
 def one_model(wait: bool) -> Iterator[bool]:
-    """Hold the model lock: one Hearsay model on this Mac at a time (each is 9 to 14 GB).
+    """Hold the model lock: one Hearsay model on this Mac at a time (each is several GB).
     Yields False at once, without the lock, when wait is False and another holds it."""
     with paths.model_lock().open("a") as handle:
         try:

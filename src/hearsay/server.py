@@ -22,7 +22,7 @@ and the names of the chats it came from. Ask one specific question at a time and
 person and topic, for example "When is dinner with Sam?" or "What did the plumber quote?". \
 An answer takes about 10 seconds."""
 
-# One answer at a time: each loads the model (9 to 14 GB), and two at once would swap.
+# One answer at a time: each loads the model (several GB), and two at once would swap.
 _one_at_a_time = asyncio.Lock()
 
 server = MCPServer(name="hearsay", title="Hearsay", instructions=INSTRUCTIONS, version=__version__)
