@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hearsay.catalog import MAX_ROWS, local, people, summarize, words
+from hearsay.dates import notes
 from hearsay.feed import Chat, Message, participants
 
 # Tool results share the model's context with every earlier step; these keep a full search of
@@ -74,7 +75,10 @@ def _clip(text: str, limit: int) -> str:
 
 def _line(ref: str, message: Message) -> str:
     moment = f"{local(message.at):%a %b %-d %H:%M}"
-    return f"[{ref}] {moment} {message.sender}: {_clip(message.text, TOOL_TEXT_CHARS)}"
+    text = _clip(message.text, TOOL_TEXT_CHARS)
+    return (
+        f"[{ref}] {moment} {message.sender}: {text}{notes(message.text, local(message.at).date())}"
+    )
 
 
 def _day_lines(chat: Chat, indexes: Sequence[int]) -> list[str]:
@@ -89,7 +93,7 @@ def _day_lines(chat: Chat, indexes: Sequence[int]) -> list[str]:
         if f"{moment:%a %b %-d %Y}" != day:
             day = f"{moment:%a %b %-d %Y}"
             lines.append(f"{day}:")
-        text = _clip(message.text, LOOK_TEXT_CHARS)
+        text = _clip(message.text, LOOK_TEXT_CHARS) + notes(message.text, moment.date())
         lines.append(f"[{index}] {moment:%H:%M} {message.sender}: {text}")
     return lines
 

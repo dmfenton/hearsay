@@ -79,3 +79,9 @@ def test_system_prompt_has_no_message_text(world):
     assert "Sunday January 10, 2027" in prompt
     assert prompt.startswith(agent.PREFIX)  # the fixed part the model reads once
     assert "{" not in agent.PREFIX.split("- look")[0]
+
+
+def test_not_found_in_other_words_is_one_status():
+    assert agent._not_found("I could not find a car service appointment.") == agent.NOT_FOUND
+    assert agent._not_found("There is no mention of a car service.") == agent.NOT_FOUND
+    assert agent._not_found("Sunday at 1:15.") == "Sunday at 1:15."

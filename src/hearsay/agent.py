@@ -144,6 +144,19 @@ def system_prompt(chats: Sequence[Chat], now: datetime) -> str:
     return f"{PREFIX}\n\nToday is {today}.\n\n{heading}\n{directory(chats)}"
 
 
+NOT_FOUND = "Not found in the texts."
+# Small models say "not found" in their own words; the status and the MCP reply rely on one form.
+_NOT_FOUND = re.compile(
+    r"^\W*(not found|(i )?(could not|couldn't|can't|cannot|did not|didn't) find|"
+    r"there (is|are) no (mention|message)s?|no (mention|message)s? (of|about))",
+    re.IGNORECASE,
+)
+
+
+def _not_found(answer: str) -> str:
+    return NOT_FOUND if _NOT_FOUND.match(answer) else answer
+
+
 def _tool_turn(tools: TextTools, call: Call, seen: set[str]) -> list[dict[str, str]]:
     """The model's call and its result; a repeated call gets a nudge instead of the same result."""
     name, arguments, request = call
@@ -193,7 +206,7 @@ def ask(model: ChatModel, chats: Sequence[Chat], question: str, *, now: datetime
         if call is not None and call[0] != "answer":
             messages += _tool_turn(tools, call, seen)
             continue
-        answer = _final(f"Answer: {call[1].get('answer', '')}" if call else reply)
+        answer = _not_found(_final(f"Answer: {call[1].get('answer', '')}" if call else reply))
         messages.append({"role": "assistant", "content": reply})
         # An answer from no texts is a guess: ask for a read first.
         if not tools.opened and step < MAX_STEPS and "Not found" not in answer:
