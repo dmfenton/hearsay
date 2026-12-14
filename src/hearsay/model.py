@@ -103,6 +103,7 @@ class MlxModel:
         self._prepared = prepared
         # The start of every system prompt that never changes: read once, kept on disk.
         self._prefix = prefix
+        self._model_id = model_id
 
     def _head(self, rendered: str) -> str | None:
         """The rendered prompt up to the end of the fixed prefix, or None without one."""
@@ -111,6 +112,11 @@ class MlxModel:
         at = rendered.find(self._prefix)
         return rendered[: at + len(self._prefix)] if at >= 0 else None
 
+    def _key(self, head: str) -> str:
+        # Models that share a chat template render the same head, but their saved reads differ
+        # in shape: the key names the model too, so one never loads another's.
+        return _digest(f"{self._model_id}\n{head}")
+
     def _saved_head(self) -> str | None:
         probe = self._render([{"role": "system", "content": f"{self._prefix}\n\n."}], False)
         return self._head(probe)
@@ -118,7 +124,7 @@ class MlxModel:
     def is_prepared(self) -> bool:
         """The saved read of the prefix matches it (reads only the file's header)."""
         head = self._saved_head()
-        return head is not None and self._load_prepared(_digest(head)) is not None
+        return head is not None and self._load_prepared(self._key(head)) is not None
 
     def prepare(self) -> bool:
         """Read the fixed prefix and save that work to `prepared` (owner-only). False when the
@@ -126,7 +132,7 @@ class MlxModel:
         head = self._saved_head()
         if self._prepared is None or head is None:
             return False
-        key = _digest(head)
+        key = self._key(head)
         if self._load_prepared(key) is not None:
             return False
         cache = self._caches.make_prompt_cache(self._model)
@@ -176,9 +182,9 @@ class MlxModel:
         head = self._head(whole)
         if head is not None:
             # First question after an install or upgrade saves the prefix for every later one.
-            prepared = self._load_prepared(_digest(head))
+            prepared = self._load_prepared(self._key(head))
             if prepared is None and self.prepare():
-                prepared = self._load_prepared(_digest(head))
+                prepared = self._load_prepared(self._key(head))
             if prepared is not None:
                 self._cache = prepared
                 return whole[len(head) :]

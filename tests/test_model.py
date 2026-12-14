@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from hearsay import model
 from hearsay.model import MODELS, choose, reply_complete, visible_reply
 from hearsay.turns import continuation, next_turns
 
@@ -48,3 +49,11 @@ def test_one_model_at_a_time():
             assert not second
     with service.one_model(wait=False) as again:
         assert again
+
+
+def test_saved_read_key_names_the_model():
+    """Two models with one chat template render the same head; neither may load the other's read."""
+    big, small = (object.__new__(model.MlxModel), object.__new__(model.MlxModel))
+    big._model_id, small._model_id = "org/big", "org/small"
+    assert big._key("head") != small._key("head")
+    assert big._key("head") == big._key("head")
