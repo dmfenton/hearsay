@@ -73,3 +73,13 @@ def test_headings_cap_a_big_groups_people():
     line = people(chat)
     assert line.endswith(f"and {300 - MAX_PARTICIPANTS} more")
     assert line.count(",") == MAX_PARTICIPANTS - 1
+
+
+def test_directory_rows_stay_short(world):
+    from hearsay import catalog
+
+    now, chats = world
+    rows = catalog.directory(chats).splitlines()
+    one_to_one = next(r for r in rows if " Omar " in f" {r} ")
+    assert one_to_one.count("|") == 1  # just the name and the day
+    assert all(len(r) < 120 for r in rows)

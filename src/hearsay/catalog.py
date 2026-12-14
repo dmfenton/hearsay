@@ -13,9 +13,11 @@ from hearsay.feed import ME, Chat, participants
 MAX_ROWS = 10
 # People named per chat row.
 MAX_PARTICIPANTS = 8
-# The chat list the model reads ahead of questions: about 25 tokens a row, so at most ~5,000
-# tokens, read once per change, never per question.
+# The chat list the model reads with every question: a one-to-one chat is about 12 tokens, a
+# group about 30, so at most a few thousand tokens.
 DIRECTORY_ROWS = 200
+# limit: the directory is read on every question; a few names identify a group.
+DIRECTORY_PEOPLE = 3
 
 _WORD = re.compile(r"[\w']+", re.UNICODE)
 
@@ -49,13 +51,13 @@ class ChatSummary:
         return row if self.mentions is None else f"{row} | {self.mentions} mention it"
 
 
-def people(chat: Chat) -> str:
+def people(chat: Chat, limit: int = MAX_PARTICIPANTS) -> str:
     """The chat's people for a heading: at most MAX_PARTICIPANTS names, then how many more.
     A big group can have hundreds of members; listing them all filled a real prompt with ~20k
     tokens of names."""
     everyone = participants(chat)
-    shown = ", ".join(everyone[:MAX_PARTICIPANTS])
-    more = len(everyone) - MAX_PARTICIPANTS
+    shown = ", ".join(everyone[:limit])
+    more = len(everyone) - limit
     return f"{shown} and {more} more" if more > 0 else shown
 
 
@@ -89,13 +91,18 @@ def summarize(
     return tuple(rows)
 
 
+def _directory_row(chat: Chat) -> str:
+    # The directory is read on every question, so a row is short: a one-to-one chat is just its
+    # name, a group shows a few people (`look` and `read` show more).
+    day = f"{local(chat.last_at):%a %b %-d}"
+    if participants(chat) in ((), (chat.name,)):
+        return f"{chat.id} {chat.name} | {day}"
+    return f"{chat.id} {chat.name} | {people(chat, DIRECTORY_PEOPLE)} | {day}"
+
+
 def directory(chats: Sequence[Chat]) -> str:
     """One line per chat, newest first: id, name, people and the day of its last message. Only
     day precision, so the text changes when a chat is new or busy on a new day, not per message,
     and the prepared read of it (`hearsay prepare`) stays valid."""
     rows = sorted(chats, key=lambda c: c.last_at, reverse=True)[:DIRECTORY_ROWS]
-    return "\n".join(
-        f"{c.id} {c.name} | {', '.join(participants(c)[:MAX_PARTICIPANTS])} | "
-        f"{local(c.last_at):%a %b %-d}"
-        for c in rows
-    )
+    return "\n".join(_directory_row(c) for c in rows)
