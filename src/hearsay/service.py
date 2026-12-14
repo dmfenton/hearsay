@@ -20,13 +20,17 @@ class InputError(ValueError):
     """A short reason the arguments were refused."""
 
 
-def model_id() -> str:
+def saved_model() -> str | None:
     try:
         settings = json.loads(paths.settings_file().read_text())
     except (OSError, ValueError):
-        return DEFAULT_MODEL
-    chosen = settings.get("model")
-    return chosen if isinstance(chosen, str) and chosen else DEFAULT_MODEL
+        return None
+    chosen = settings.get("model") if isinstance(settings, dict) else None
+    return chosen if isinstance(chosen, str) and chosen else None
+
+
+def model_id() -> str:
+    return saved_model() or DEFAULT_MODEL
 
 
 def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:

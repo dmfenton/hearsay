@@ -59,8 +59,12 @@ def check_mac() -> bool:
 
 def choose_model(requested: str | None) -> str:
     _step("2. The local model")
+    saved = service.saved_model()
     if requested:
         chosen = requested
+    elif saved:
+        chosen = saved
+        _say("→", "Keeping your choice (change it with: hearsay setup --model <id>)", DIM)
     else:
         pick = model.choose(memory_gb())
         chosen = pick.id
