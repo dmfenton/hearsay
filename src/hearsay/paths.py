@@ -37,6 +37,11 @@ def remote_file() -> Path:
     return support() / "remote.json"
 
 
+def model_lock() -> Path:
+    """Held while a model is loaded, so questions and read-ahead never overlap."""
+    return support() / "model.lock"
+
+
 def settings_file() -> Path:
     return support() / "settings.json"
 

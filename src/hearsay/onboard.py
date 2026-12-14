@@ -189,8 +189,11 @@ def connect_clients() -> None:
 def read_ahead() -> None:
     _step("6. First read-ahead")
     _say("…", "The model reads its instructions and your chat list once (about a minute)…", DIM)
-    result = service.prepare()
-    _say("✓", f"Ready ({result.get('status')})")
+    status = service.prepare(force=True).get("status")
+    if status in ("prepared", "unchanged"):
+        _say("✓", "Ready: questions start from the saved read-ahead")
+    else:
+        _say("–", f"Read-ahead didn't run ({status}). It retries every 15 minutes.", YELLOW)
 
 
 def setup(requested_model: str | None = None) -> int:

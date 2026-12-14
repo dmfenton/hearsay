@@ -39,20 +39,23 @@ def test_next_turns_builds_from_template_pieces():
     assert next_turns(render, system, users, "</>") == "<user>x</><assistant>"
 
 
-def test_available_memory_from_vm_stat(monkeypatch):
+def test_memory_pressure_from_sysctl(monkeypatch):
     import subprocess
 
     from hearsay import service
 
-    sample = (
-        "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
-        "Pages free:                               65536.\n"
-        "Pages active:                            100000.\n"
-        "Pages inactive:                           65536.\n"
-        "Pages speculative:                            0.\n"
-        "Pages purgeable:                              0.\n"
-    )
     monkeypatch.setattr(
-        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, sample, "")
+        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "4\n", "")
     )
-    assert service.available_gb() == 2.0
+    assert service.memory_pressure() == 4
+
+
+def test_read_ahead_skips_while_a_question_holds_the_model():
+    from hearsay import service
+
+    with service.one_model(wait=False) as first:
+        assert first
+        with service.one_model(wait=False) as second:
+            assert not second
+    with service.one_model(wait=False) as again:
+        assert again

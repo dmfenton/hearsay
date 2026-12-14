@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
-import re
 import subprocess
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from hearsay import agent, feed, paths
-from hearsay.model import DEFAULT_MODEL, MODELS, MlxModel, ModelUnavailable
+from hearsay.model import DEFAULT_MODEL, MlxModel, ModelUnavailable
 
 # A question, not a pasted document.
 QUESTION_CHARS = 500
@@ -38,51 +40,70 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
     texts = feed.load(days=days, now=now)
     if texts.state == "unavailable":
         return {"status": "texts_unavailable", "sources": dict(texts.sources)}
-    try:
-        model = MlxModel(model_id(), paths.prepared_file())
-    except ModelUnavailable as error:
-        return {"status": "model_unavailable", "reason": str(error)}
-    result = agent.ask(model, texts.chats, question, now=now)
+    with one_model(wait=True):
+        try:
+            model = MlxModel(model_id(), paths.prepared_file())
+        except ModelUnavailable as error:
+            return {"status": "model_unavailable", "reason": str(error)}
+        result = agent.ask(model, texts.chats, question, now=now)
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
 
 
-# Read-ahead is optional work: skip a run rather than push the Mac into swap. It needs the
-# weights plus a little room for the prompt.
-PREPARE_HEADROOM_GB = 2.0
+# Read-ahead is optional work: skip a run rather than push the Mac into swap. macOS reports
+# memory pressure as 1 (normal), 2 (warning) or 4 (critical); compressed and inactive memory
+# make "free" look low on any busy Mac, so pressure is the signal that matters.
+CRITICAL_PRESSURE = 4
 
 
-def available_gb() -> float | None:
-    """Memory the system could hand out now (free, inactive and purgeable pages), or None."""
+def memory_pressure() -> int | None:
     try:
-        out = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True).stdout
+        out = subprocess.run(
+            ["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
+            capture_output=True,
+            text=True,
+        ).stdout
     except OSError:
         return None
-    size = re.search(r"page size of (\d+) bytes", out)
-    pages = {k: int(v) for k, v in re.findall(r"Pages (\w+):\s+(\d+)", out)}
-    if size is None:
-        return None
-    free = sum(pages.get(k, 0) for k in ("free", "inactive", "purgeable", "speculative"))
-    return free * int(size.group(1)) / 1024**3
+    return int(out.strip()) if out.strip().isdigit() else None
 
 
-def prepare() -> dict[str, object]:
+@contextmanager
+def one_model(wait: bool) -> Iterator[bool]:
+    """Hold the model lock: one Hearsay model on this Mac at a time (each is 9 to 14 GB).
+    Yields False at once, without the lock, when wait is False and another holds it."""
+    with paths.model_lock().open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def prepare(force: bool = False) -> dict[str, object]:
     """Have the model read the instructions and chat list before any question, so a question
     pays only for itself. Runs every 15 minutes; returns at once when nothing changed, and
-    skips a run when another big job (say, a second local model) is using the memory."""
+    skips a run while a question is being answered or the Mac is under critical memory
+    pressure. `hearsay setup` forces the first one."""
     now = datetime.now(UTC)
     texts = feed.load(now=now)
     if texts.state == "unavailable":
         return {"status": "texts_unavailable"}
-    try:
-        model = MlxModel(model_id(), paths.prepared_file())
-    except ModelUnavailable as error:
-        return {"status": "model_unavailable", "reason": str(error)}
-    system = agent.system_prompt(texts.chats, now)
-    if not model.is_prepared(system):
-        need = next((c.gigabytes for c in MODELS if c.id == model_id()), 0.0)
-        free = available_gb()
-        if free is not None and free < need + PREPARE_HEADROOM_GB:
-            return {"status": "skipped_low_memory"}
-    changed = model.prepare(system)
+    with one_model(wait=force) as held:
+        if not held:
+            return {"status": "skipped_busy"}
+        try:
+            model = MlxModel(model_id(), paths.prepared_file())
+        except ModelUnavailable as error:
+            return {"status": "model_unavailable", "reason": str(error)}
+        system = agent.system_prompt(texts.chats, now)
+        if not model.is_prepared(system):
+            pressure = memory_pressure()
+            if not force and pressure is not None and pressure >= CRITICAL_PRESSURE:
+                return {"status": "skipped_low_memory"}
+        changed = model.prepare(system)
     return {"status": "prepared" if changed else "unchanged"}
