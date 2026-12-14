@@ -77,3 +77,5 @@ def test_system_prompt_has_no_message_text(world):
     assert "Theo Grant, Priya Shah" in prompt
     assert "Wingspan" not in prompt
     assert "Sunday January 10, 2027" in prompt
+    assert prompt.startswith(agent.PREFIX)  # the fixed part the model reads once
+    assert "{" not in agent.PREFIX.split("- look")[0]

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import fcntl
 import json
-import subprocess
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -42,30 +41,12 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
         return {"status": "texts_unavailable", "sources": dict(texts.sources)}
     with one_model(wait=True):
         try:
-            model = MlxModel(model_id(), paths.prepared_file())
+            model = MlxModel(model_id(), paths.prepared_file(), agent.PREFIX)
         except ModelUnavailable as error:
             return {"status": "model_unavailable", "reason": str(error)}
         result = agent.ask(model, texts.chats, question, now=now)
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
-
-
-# Read-ahead is optional work: skip a run rather than push the Mac into swap. macOS reports
-# memory pressure as 1 (normal), 2 (warning) or 4 (critical); compressed and inactive memory
-# make "free" look low on any busy Mac, so pressure is the signal that matters.
-CRITICAL_PRESSURE = 4
-
-
-def memory_pressure() -> int | None:
-    try:
-        out = subprocess.run(
-            ["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
-            capture_output=True,
-            text=True,
-        ).stdout
-    except OSError:
-        return None
-    return int(out.strip()) if out.strip().isdigit() else None
 
 
 @contextmanager
@@ -84,26 +65,14 @@ def one_model(wait: bool) -> Iterator[bool]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def prepare(force: bool = False) -> dict[str, object]:
-    """Have the model read the instructions and chat list before any question, so a question
-    pays only for itself. Runs every 15 minutes; returns at once when nothing changed, and
-    skips a run while a question is being answered or the Mac is under critical memory
-    pressure. `hearsay setup` forces the first one."""
-    now = datetime.now(UTC)
-    texts = feed.load(now=now)
-    if texts.state == "unavailable":
-        return {"status": "texts_unavailable"}
-    with one_model(wait=force) as held:
-        if not held:
-            return {"status": "skipped_busy"}
+def prepare() -> dict[str, object]:
+    """Have the model read its fixed instructions once and keep that work on disk, so every
+    question starts there. Setup runs it; the first question after an upgrade does it too.
+    Nothing runs in the background: between questions Hearsay holds no model in memory."""
+    with one_model(wait=True):
         try:
-            model = MlxModel(model_id(), paths.prepared_file())
+            model = MlxModel(model_id(), paths.prepared_file(), agent.PREFIX)
         except ModelUnavailable as error:
             return {"status": "model_unavailable", "reason": str(error)}
-        system = agent.system_prompt(texts.chats, now)
-        if not model.is_prepared(system):
-            pressure = memory_pressure()
-            if not force and pressure is not None and pressure >= CRITICAL_PRESSURE:
-                return {"status": "skipped_low_memory"}
-        changed = model.prepare(system)
+        changed = model.prepare()
     return {"status": "prepared" if changed else "unchanged"}

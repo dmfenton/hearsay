@@ -39,18 +39,7 @@ def test_next_turns_builds_from_template_pieces():
     assert next_turns(render, system, users, "</>") == "<user>x</><assistant>"
 
 
-def test_memory_pressure_from_sysctl(monkeypatch):
-    import subprocess
-
-    from hearsay import service
-
-    monkeypatch.setattr(
-        subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "4\n", "")
-    )
-    assert service.memory_pressure() == 4
-
-
-def test_read_ahead_skips_while_a_question_holds_the_model():
+def test_one_model_at_a_time():
     from hearsay import service
 
     with service.one_model(wait=False) as first:

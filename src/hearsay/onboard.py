@@ -83,12 +83,8 @@ def install_agents() -> None:
     # for Hearsay alone, not for your terminal or your AI app.
     install_agent(paths.EXPORT_LABEL, [str(helper), "--export"], {"RunAtLoad": False})
     _say("✓", "Texts reader: runs only when a question needs fresh texts")
-    install_agent(
-        paths.PREPARE_LABEL,
-        [command(), "prepare"],
-        {"StartInterval": 900, "RunAtLoad": True, "Nice": 10, "LowPriorityIO": True},
-    )
-    _say("✓", "Read-ahead: every 15 minutes, the model pre-reads its instructions and chat list")
+    # Before 1.0.1 a read-ahead agent ran every 15 minutes; nothing runs in the background now.
+    remove_agent(paths.PREPARE_LABEL)
 
 
 def _sources() -> dict[str, str]:
@@ -187,13 +183,13 @@ def connect_clients() -> None:
 
 
 def read_ahead() -> None:
-    _step("6. First read-ahead")
-    _say("…", "The model reads its instructions and your chat list once (about a minute)…", DIM)
-    status = service.prepare(force=True).get("status")
+    _step("6. Read the instructions once")
+    _say("…", "The model reads its instructions and saves that work to disk…", DIM)
+    status = service.prepare().get("status")
     if status in ("prepared", "unchanged"):
-        _say("✓", "Ready: questions start from the saved read-ahead")
+        _say("✓", "Ready. Between questions Hearsay holds no model in memory.")
     else:
-        _say("–", f"Read-ahead didn't run ({status}). It retries every 15 minutes.", YELLOW)
+        _say("–", f"Not saved ({status}). The first question will do it.", YELLOW)
 
 
 def setup(requested_model: str | None = None) -> int:
@@ -217,7 +213,7 @@ def doctor() -> int:
     _say("✓" if app else "✗", f"Hearsay.app: {app or 'missing'}")
     chosen = service.model_id()
     _say("✓" if model.downloaded(chosen) else "✗", f"Model: {chosen}")
-    for label in (paths.EXPORT_LABEL, paths.PREPARE_LABEL):
+    for label in (paths.EXPORT_LABEL,):
         loaded = subprocess.run(
             ["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"], capture_output=True
         )
@@ -228,7 +224,7 @@ def doctor() -> int:
     _say("✓" if texts.state == "fresh" else "–", f"{len(texts.chats)} chats, feed {texts.state}")
     prepared = paths.prepared_file()
     saved = prepared.exists()
-    _say("✓" if saved else "–", f"Read-ahead file: {'saved' if saved else 'not yet'}")
+    _say("✓" if saved else "–", f"Saved instructions read: {'yes' if saved else 'not yet'}")
     url = remote.url()
     _say("✓" if url else "–", f"Remote: {'on (hearsay remote url)' if url else 'off'}")
     return 0

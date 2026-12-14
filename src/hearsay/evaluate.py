@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from importlib import resources
+from pathlib import Path
 from typing import Any
 
 from hearsay import agent
@@ -76,8 +78,10 @@ def run(model: agent.ChatModel, document: Mapping[str, Any]) -> int:
 
 
 def main(model_id: str, *, trace: bool = False) -> int:
-    loaded = MlxModel(model_id)
-    model: agent.ChatModel = Traced(loaded) if trace else loaded
-    document = cases()
-    score = run(model, document)
+    with tempfile.TemporaryDirectory() as scratch:
+        # The same saved read of the instructions a real question starts from.
+        loaded = MlxModel(model_id, Path(scratch) / "prepared.safetensors", agent.PREFIX)
+        model: agent.ChatModel = Traced(loaded) if trace else loaded
+        document = cases()
+        score = run(model, document)
     return 0 if score == len(document["cases"]) else 1

@@ -24,8 +24,8 @@ ANSWER_CHARS = 800
 STEP_TOKENS = 700
 
 INSTRUCTIONS = """You answer one question for the owner of this Mac from their own text \
-messages. Their messages are from "Me". Today is {today}. Look through the texts with these \
-tools before you answer:
+messages. Their messages are from "Me". Look through the texts with these tools before you \
+answer:
 - look {{"name": "...", "about": "..."}}: the person's chats from the first message about the
   topic through the newest messages (plans in texts change, so the newest matter most). If no
   chat of theirs mentions it, it searches all chats for the topic words.
@@ -132,12 +132,16 @@ def _final(reply: str) -> str:
     return answer if len(answer) <= ANSWER_CHARS else answer[: ANSWER_CHARS - 1] + "…"
 
 
+# The instructions alone never change, so the model reads them once and keeps that work on
+# disk (`hearsay prepare`); today's date and the chat list come after them, read per question.
+PREFIX = INSTRUCTIONS.format()
+
+
 def system_prompt(chats: Sequence[Chat], now: datetime) -> str:
-    """Instructions and the chat list. The same for every question of a day until a chat is new
-    or active on a new day, so the model can read it ahead (`hearsay prepare`)."""
+    """The fixed instructions, then today's date and the chat list (no message text)."""
     today = f"{local(now):%A %B %-d, %Y}"
     heading = "Chats, newest first (id name | people | last day):"
-    return f"{INSTRUCTIONS.format(today=today)}\n\n{heading}\n{directory(chats)}"
+    return f"{PREFIX}\n\nToday is {today}.\n\n{heading}\n{directory(chats)}"
 
 
 def _tool_turn(tools: TextTools, call: Call, seen: set[str]) -> list[dict[str, str]]:

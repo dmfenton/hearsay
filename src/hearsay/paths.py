@@ -8,7 +8,7 @@ from pathlib import Path
 BUNDLE_ID = "net.dmfenton.hearsay"
 # The helper app holds Full Disk Access; launchd runs it so macOS attributes the read to it.
 EXPORT_LABEL = f"{BUNDLE_ID}.export"
-# Reads the instructions and chat list ahead of questions (see model.prepare).
+# Retired in 1.0.1 (it re-read the chat list every 15 minutes); setup removes it.
 PREPARE_LABEL = f"{BUNDLE_ID}.prepare"
 # Serves the MCP tool over HTTP on this Mac's loopback, for `hearsay remote` (see remote.py).
 SERVE_LABEL = f"{BUNDLE_ID}.serve"
@@ -38,7 +38,7 @@ def remote_file() -> Path:
 
 
 def model_lock() -> Path:
-    """Held while a model is loaded, so questions and read-ahead never overlap."""
+    """Held while a model is loaded, so two never load at once."""
     return support() / "model.lock"
 
 

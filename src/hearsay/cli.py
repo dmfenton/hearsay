@@ -39,7 +39,9 @@ def _parser() -> argparse.ArgumentParser:
     setup = commands.add_parser("setup", help="Download the model, allow access, connect your AI")
     setup.add_argument("--model", help="An MLX model id to use instead of the automatic pick")
     commands.add_parser("doctor", help="Show what is installed and working")
-    commands.add_parser("prepare", help="Pre-read the instructions and chat list (runs on its own)")
+    commands.add_parser(
+        "prepare", help="Read the fixed instructions once and save it (setup runs this)"
+    )
     evaluate = commands.add_parser("eval", help="Score a model on the bundled synthetic chats")
     evaluate.add_argument("--model", help="An MLX model id (default: the configured one)")
     evaluate.add_argument("--trace", action="store_true", help="Print each model reply")

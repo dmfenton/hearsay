@@ -70,14 +70,24 @@ def reply_complete(raw: str) -> bool:
     return True
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 class MlxModel:
     """An open-weight model through MLX, loaded once per process.
 
     The prompt cache lives for one question: a call that only adds turns after the model's own
-    reply feeds just those turns (`turns.py`); anything else starts from the prepared cache.
+    reply feeds just those turns (`turns.py`); anything else starts from
+    the saved read of the fixed instructions.
     """
 
-    def __init__(self, model_id: str = DEFAULT_MODEL, prepared: Path | None = None) -> None:
+    def __init__(
+        self,
+        model_id: str = DEFAULT_MODEL,
+        prepared: Path | None = None,
+        prefix: str | None = None,
+    ) -> None:
         # Read the downloaded weights only: no download, no telemetry.
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
@@ -91,28 +101,32 @@ class MlxModel:
         self._seen: list[Message] = []
         self._stop_text = ""
         self._prepared = prepared
+        # The start of every system prompt that never changes: read once, kept on disk.
+        self._prefix = prefix
 
-    def _key(self, system: str) -> str:
-        head = self._render([{"role": "system", "content": system}], False)
-        return hashlib.sha256(head.encode()).hexdigest()
+    def _head(self, rendered: str) -> str | None:
+        """The rendered prompt up to the end of the fixed prefix, or None without one."""
+        if not self._prefix:
+            return None
+        at = rendered.find(self._prefix)
+        return rendered[: at + len(self._prefix)] if at >= 0 else None
 
-    def is_prepared(self, system: str) -> bool:
-        """The saved read-ahead already matches this prompt (reads only the file's header)."""
-        if self._prepared is None or not self._prepared.exists():
-            return False
-        try:
-            _, metadata = self._caches.load_prompt_cache(str(self._prepared), return_metadata=True)
-        except Exception:
-            return False
-        return bool(metadata.get("key") == self._key(system))
+    def _saved_head(self) -> str | None:
+        probe = self._render([{"role": "system", "content": f"{self._prefix}\n\n."}], False)
+        return self._head(probe)
 
-    def prepare(self, system: str) -> bool:
-        """Read the system prompt ahead of any question and save that work to `prepared`
-        (owner-only). False when the saved work already matches this prompt."""
-        if self._prepared is None:
+    def is_prepared(self) -> bool:
+        """The saved read of the prefix matches it (reads only the file's header)."""
+        head = self._saved_head()
+        return head is not None and self._load_prepared(_digest(head)) is not None
+
+    def prepare(self) -> bool:
+        """Read the fixed prefix and save that work to `prepared` (owner-only). False when the
+        saved work already matches, or there is nothing to prepare."""
+        head = self._saved_head()
+        if self._prepared is None or head is None:
             return False
-        head = self._render([{"role": "system", "content": system}], False)
-        key = hashlib.sha256(head.encode()).hexdigest()
+        key = _digest(head)
         if self._load_prepared(key) is not None:
             return False
         cache = self._caches.make_prompt_cache(self._model)
@@ -120,7 +134,6 @@ class MlxModel:
         mx: Any = importlib.import_module("mlx.core")
         # The last token goes in alone: a multi-token pass leaves each sliding-window layer
         # holding its window plus that pass, while a one-token step trims it back to the window.
-        # The saved file shrank by a third (389 to 267 MB) with identical answers.
         passes = [*range(0, len(tokens) - 1, PREFILL_STEP), len(tokens) - 1]
         for start, end in zip(passes, [*passes[1:], len(tokens)], strict=True):
             self._model(mx.array(tokens[start:end])[None], cache=cache)
@@ -160,11 +173,15 @@ class MlxModel:
             except ValueError:
                 pass
         whole = self._render(messages, True)
-        head = self._render(messages[:1], False)
-        prepared = self._load_prepared(hashlib.sha256(head.encode()).hexdigest())
-        if prepared is not None and whole.startswith(head):
-            self._cache = prepared
-            return whole[len(head) :]
+        head = self._head(whole)
+        if head is not None:
+            # First question after an install or upgrade saves the prefix for every later one.
+            prepared = self._load_prepared(_digest(head))
+            if prepared is None and self.prepare():
+                prepared = self._load_prepared(_digest(head))
+            if prepared is not None:
+                self._cache = prepared
+                return whole[len(head) :]
         self._cache = self._caches.make_prompt_cache(self._model)
         return whole
 

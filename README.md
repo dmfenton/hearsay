@@ -57,12 +57,15 @@ tool, `ask_texts`, and answers it on your Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/tricks-dark.png">
-  <img alt="Six tricks: read ahead, look first, keep the cache, stop at the call, lean excerpt, two-line ledger" src="docs/images/tricks-light.png">
+  <img alt="Six tricks: read once, look first, keep the cache, stop at the call, lean excerpt, two-line ledger" src="docs/images/tricks-light.png">
 </picture>
 
-The code for each: [read ahead](src/hearsay/model.py) · [look first](src/hearsay/tools.py) ·
+The code for each: [read once](src/hearsay/model.py) · [look first](src/hearsay/tools.py) ·
 [keep the cache](src/hearsay/turns.py) · [stop at the call](src/hearsay/model.py) ·
 [lean excerpt](src/hearsay/tools.py) · [ledger](src/hearsay/agent.py).
+
+**Nothing stays loaded.** Each question loads the model, answers, and gives the memory back. At
+rest Hearsay is a small MCP process of about 50 MB, with no background jobs.
 
 ## Connect your AI
 

@@ -226,7 +226,7 @@
   <div class="bars">
     <div class="row"><div class="what">First version<span>re-read everything, every step</span></div>
       <div class="track"><div class="bar" style="width:100%">70 s</div></div></div>
-    <div class="row"><div class="what">Cache, look first, read ahead<span>tricks 1 to 4 below</span></div>
+    <div class="row"><div class="what">Cache, look first, read once<span>tricks 1 to 4 below</span></div>
       <div class="track"><div class="bar" style="width:24.4%">17 s</div></div></div>
     <div class="row"><div class="what">Lean excerpt<span>one chat, a heading per day</span></div>
       <div class="track"><div class="bar" style="width:20.4%">14 s</div></div></div>
@@ -241,8 +241,8 @@
   <div class="kicker">The tricks</div>
   <h2>Where the seconds went.</h2>
   <div class="grid">
-    <div class="trick"><div class="num">01 · read ahead</div><h4>The model has already read the instructions.</h4>
-      <p>Every 15 minutes it pre-reads its instructions and your chat list, and saves that memory to disk, trimmed to what the model will reuse. A question starts from there.</p>
+    <div class="trick"><div class="num">01 · read once</div><h4>The model has already read the instructions.</h4>
+      <p>It reads its fixed instructions once and saves that work to disk, trimmed to what the model will reuse. Every question starts there, and nothing stays in memory in between.</p>
 </div>
     <div class="trick"><div class="num">02 · look first</div><h4>Code makes the obvious first move.</h4>
       <p>Before the model wakes up, code finds the person and topic in your question and pulls that chat. Most questions take one model call.</p>
