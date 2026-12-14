@@ -52,7 +52,7 @@ tool, `ask_texts`, and answers it on your Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.png">
-  <img alt="Answer time fell from 70 seconds to 10" src="docs/images/speed-light.png">
+  <img alt="Answer time fell from 70 seconds to 18, with a model half the size" src="docs/images/speed-light.png">
 </picture>
 
 <picture>
@@ -152,10 +152,14 @@ on your own domain pointing at `http://127.0.0.1:8765`. The same works for ngrok
 
 ## Picks the right model
 
-| Your Mac | Model | Download | Bundled eval | Per question |
-| --- | --- | --- | --- | --- |
-| 24 GB or more | Gemma 4 26B-A4B, 4-bit | 14 GB | 7/7 | 5–9 s |
-| 16 GB | Gemma 4 12B, 4-bit | 9 GB | 7/7 | 15–29 s |
+| Your Mac | Model | Download | Memory while answering | Bundled eval | Per eval case |
+| --- | --- | --- | --- | --- | --- |
+| 16 GB or more | Gemma 4 E4B, 4-bit QAT | 7.5 GB | about 7 GB | 7/7 | 4–8 s |
+| 8 GB | Gemma 4 E2B, 4-bit | 3.6 GB | about 3 GB | 6/7 | 1–4 s |
+
+Between questions no model is loaded. We also tried Gemma 4 12B (7/7, but three times slower
+and 10 GB), Gemma 4 26B-A4B (14 GB), IBM Granite 4 Tiny, Liquid LFM2-8B-A1B and Phi-4-mini;
+the smaller ones slipped on plans that changed.
 
 `hearsay eval` scores a model on [made-up chats](src/hearsay/evals/cases.json) full of the traps
 real plans have: a date that moved and then fell through, a time that changed, an errand someone
