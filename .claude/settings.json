@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to write a file. Hook input: $ARGUMENTS\n\nIf file_path is outside the repository (cwd), or inside an untracked private folder such as state/, runtime/ or .claude/ local files, reply {\"ok\": true}. Otherwise judge only the new text being written (content, or new_string for edits).\n\nBlock only the owner's real private household facts: names of real family, staff or friends, their home, school or clinic places, health details, phone numbers or personal email handles, or text copied from real messages, email or Calendar. Realistic examples are fine and expected (evals and tests quote messages on purpose) when the people in them are plainly fictional demo people like those in the README and tests, or roles (spouse, mother, nanny, kids). A person's name outside that set, in text that reads like the owner's own life, is a leak: the rule is to use the made-up names. Also fine: the owner's first name Daniel, product, company and system names, and code. When in doubt about plain code or prose with no people in it, allow.\n\nReply only with JSON: {\"ok\": true} or {\"ok\": false, \"reason\": \"...\"}. The reason names where (file and line, or 'commit message', 'PR body') and the kind of fact, for example 'a person's first name outside the made-up household', never the private words, and says to use a role or a made-up name.",
+            "continueOnBlock": true
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to run a command that publishes text (a git commit message, or a pull request, issue or comment through gh api). Hook input: $ARGUMENTS\n\nJudge only the message, title and body text that appear in the command; file contents were already reviewed when they were written. If the command only reads (a GET or a search), reply {\"ok\": true}.\n\nBlock only the owner's real private household facts: names of real family, staff or friends, their home, school or clinic places, health details, phone numbers or personal email handles, or text copied from real messages, email or Calendar. Realistic examples are fine and expected (evals and tests quote messages on purpose) when the people in them are plainly fictional demo people like those in the README and tests, or roles (spouse, mother, nanny, kids). A person's name outside that set, in text that reads like the owner's own life, is a leak: the rule is to use the made-up names. Also fine: the owner's first name Daniel, product, company and system names, and code. When in doubt about plain code or prose with no people in it, allow.\n\nReply only with JSON: {\"ok\": true} or {\"ok\": false, \"reason\": \"...\"}. The reason names where (file and line, or 'commit message', 'PR body') and the kind of fact, for example 'a person's first name outside the made-up household', never the private words, and says to use a role or a made-up name.",
+            "continueOnBlock": true,
+            "if": "Bash(git commit *)"
+          },
+          {
+            "type": "prompt",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to run a command that publishes text (a git commit message, or a pull request, issue or comment through gh api). Hook input: $ARGUMENTS\n\nJudge only the message, title and body text that appear in the command; file contents were already reviewed when they were written. If the command only reads (a GET or a search), reply {\"ok\": true}.\n\nBlock only the owner's real private household facts: names of real family, staff or friends, their home, school or clinic places, health details, phone numbers or personal email handles, or text copied from real messages, email or Calendar. Realistic examples are fine and expected (evals and tests quote messages on purpose) when the people in them are plainly fictional demo people like those in the README and tests, or roles (spouse, mother, nanny, kids). A person's name outside that set, in text that reads like the owner's own life, is a leak: the rule is to use the made-up names. Also fine: the owner's first name Daniel, product, company and system names, and code. When in doubt about plain code or prose with no people in it, allow.\n\nReply only with JSON: {\"ok\": true} or {\"ok\": false, \"reason\": \"...\"}. The reason names where (file and line, or 'commit message', 'PR body') and the kind of fact, for example 'a person's first name outside the made-up household', never the private words, and says to use a role or a made-up name.",
+            "continueOnBlock": true,
+            "if": "Bash(gh api * -f *)"
+          },
+          {
+            "type": "prompt",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to run a command that publishes text (a git commit message, or a pull request, issue or comment through gh api). Hook input: $ARGUMENTS\n\nJudge only the message, title and body text that appear in the command; file contents were already reviewed when they were written. If the command only reads (a GET or a search), reply {\"ok\": true}.\n\nBlock only the owner's real private household facts: names of real family, staff or friends, their home, school or clinic places, health details, phone numbers or personal email handles, or text copied from real messages, email or Calendar. Realistic examples are fine and expected (evals and tests quote messages on purpose) when the people in them are plainly fictional demo people like those in the README and tests, or roles (spouse, mother, nanny, kids). A person's name outside that set, in text that reads like the owner's own life, is a leak: the rule is to use the made-up names. Also fine: the owner's first name Daniel, product, company and system names, and code. When in doubt about plain code or prose with no people in it, allow.\n\nReply only with JSON: {\"ok\": true} or {\"ok\": false, \"reason\": \"...\"}. The reason names where (file and line, or 'commit message', 'PR body') and the kind of fact, for example 'a person's first name outside the made-up household', never the private words, and says to use a role or a made-up name.",
+            "continueOnBlock": true,
+            "if": "Bash(gh api * -F *)"
+          }
+        ]
+      }
+    ]
+  }
+}
