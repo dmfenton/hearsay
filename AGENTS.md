@@ -7,9 +7,7 @@ fixtures, evals, README examples, screenshots, docs, commit messages, PR text an
 made-up people, places and messages only: never the owner's family, friends, addresses, health
 details or any real message text. Review flags anything that reads like a real one.
 
-`scripts/check_private_terms.py` (copied from dmfenton/tasks; keep it in step) refuses the
-owner's listed private words in staged lines and commit messages, and in CI for the pull
-request's range. The list stays outside the repository: `~/.config/fenton/private-terms` on the
-owner's Macs and the `PRIVATE_TERMS` secret in CI (pull requests from forks have no secret and
-skip it). Findings name only file, line and term number. Reword to pass; never edit the list to
-pass. Run `git config core.hooksPath .githooks` once per clone.
+A leak is a P1 review finding; judge meaning, not keywords. Before any commit or `gh api` write,
+Claude sessions run an AI privacy reviewer (`.claude/settings.json`, PreToolUse agent hooks) that
+reads the staged diff or the PR/issue text, and the owner's household profile when it is on the
+machine, and refuses a leak, naming only file, line and kind of fact. Fix it with a made-up name.

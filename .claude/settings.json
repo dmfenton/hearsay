@@ -1,0 +1,37 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "agent",
+            "if": "Bash(git commit *)",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to publish text. Hook input: $ARGUMENTS\n\nFind what would be published. For `git commit`: run `git diff --cached` (also `git diff` when the command uses -a or --all) and read the message from the command or the file it names. For `gh api`: if it only reads (a GET, or a search), return {\"ok\": true} at once; otherwise take the title, body or comment from the command, or read the file that -F body=@<file> or --input names.\n\nIf the owner's private household profile exists at ~/repos/tasks/state/household.md, read it so you know which people, places and facts are real. Never quote it.\n\nReturn {\"ok\": false, \"reason\": \"...\"} when the added text carries the owner's private household facts: names of real family, staff or friends, home or school places, clinics, health details, phone numbers or personal email handles, or real message, email or Calendar text. Judge meaning, not keywords: a quote that reads like a real conversation, or a detail that only fits this family, is a leak even with no name in it. Allowed: the owner's first name Daniel, product and system names, roles (spouse, mother, nanny, kids), plainly fictional demo people in README examples and tests, and plainly invented examples. Untracked or gitignored files (state/, runtime/) are not part of a commit.\n\nIn the reason, give the file and line (or 'commit message', 'PR body') and the kind of fact, for example 'a family member's first name', never the private words; say to use a role or a made-up name instead. Otherwise return {\"ok\": true}."
+          },
+          {
+            "type": "agent",
+            "if": "Bash(gh api * -f *)",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to publish text. Hook input: $ARGUMENTS\n\nFind what would be published. For `git commit`: run `git diff --cached` (also `git diff` when the command uses -a or --all) and read the message from the command or the file it names. For `gh api`: if it only reads (a GET, or a search), return {\"ok\": true} at once; otherwise take the title, body or comment from the command, or read the file that -F body=@<file> or --input names.\n\nIf the owner's private household profile exists at ~/repos/tasks/state/household.md, read it so you know which people, places and facts are real. Never quote it.\n\nReturn {\"ok\": false, \"reason\": \"...\"} when the added text carries the owner's private household facts: names of real family, staff or friends, home or school places, clinics, health details, phone numbers or personal email handles, or real message, email or Calendar text. Judge meaning, not keywords: a quote that reads like a real conversation, or a detail that only fits this family, is a leak even with no name in it. Allowed: the owner's first name Daniel, product and system names, roles (spouse, mother, nanny, kids), plainly fictional demo people in README examples and tests, and plainly invented examples. Untracked or gitignored files (state/, runtime/) are not part of a commit.\n\nIn the reason, give the file and line (or 'commit message', 'PR body') and the kind of fact, for example 'a family member's first name', never the private words; say to use a role or a made-up name instead. Otherwise return {\"ok\": true}."
+          },
+          {
+            "type": "agent",
+            "if": "Bash(gh api * -F *)",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to publish text. Hook input: $ARGUMENTS\n\nFind what would be published. For `git commit`: run `git diff --cached` (also `git diff` when the command uses -a or --all) and read the message from the command or the file it names. For `gh api`: if it only reads (a GET, or a search), return {\"ok\": true} at once; otherwise take the title, body or comment from the command, or read the file that -F body=@<file> or --input names.\n\nIf the owner's private household profile exists at ~/repos/tasks/state/household.md, read it so you know which people, places and facts are real. Never quote it.\n\nReturn {\"ok\": false, \"reason\": \"...\"} when the added text carries the owner's private household facts: names of real family, staff or friends, home or school places, clinics, health details, phone numbers or personal email handles, or real message, email or Calendar text. Judge meaning, not keywords: a quote that reads like a real conversation, or a detail that only fits this family, is a leak even with no name in it. Allowed: the owner's first name Daniel, product and system names, roles (spouse, mother, nanny, kids), plainly fictional demo people in README examples and tests, and plainly invented examples. Untracked or gitignored files (state/, runtime/) are not part of a commit.\n\nIn the reason, give the file and line (or 'commit message', 'PR body') and the kind of fact, for example 'a family member's first name', never the private words; say to use a role or a made-up name instead. Otherwise return {\"ok\": true}."
+          },
+          {
+            "type": "agent",
+            "if": "Bash(gh api * --input *)",
+            "prompt": "You are this repository's privacy reviewer. A Claude session is about to publish text. Hook input: $ARGUMENTS\n\nFind what would be published. For `git commit`: run `git diff --cached` (also `git diff` when the command uses -a or --all) and read the message from the command or the file it names. For `gh api`: if it only reads (a GET, or a search), return {\"ok\": true} at once; otherwise take the title, body or comment from the command, or read the file that -F body=@<file> or --input names.\n\nIf the owner's private household profile exists at ~/repos/tasks/state/household.md, read it so you know which people, places and facts are real. Never quote it.\n\nReturn {\"ok\": false, \"reason\": \"...\"} when the added text carries the owner's private household facts: names of real family, staff or friends, home or school places, clinics, health details, phone numbers or personal email handles, or real message, email or Calendar text. Judge meaning, not keywords: a quote that reads like a real conversation, or a detail that only fits this family, is a leak even with no name in it. Allowed: the owner's first name Daniel, product and system names, roles (spouse, mother, nanny, kids), plainly fictional demo people in README examples and tests, and plainly invented examples. Untracked or gitignored files (state/, runtime/) are not part of a commit.\n\nIn the reason, give the file and line (or 'commit message', 'PR body') and the kind of fact, for example 'a family member's first name', never the private words; say to use a role or a made-up name instead. Otherwise return {\"ok\": true}."
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git diff *)",
+      "Read(~/repos/tasks/state/household.md)"
+    ]
+  }
+}

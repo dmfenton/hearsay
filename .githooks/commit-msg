@@ -1,3 +1,0 @@
-#!/bin/sh
-# Household-private words in a commit message (AGENTS.md).
-exec python3 "$(git rev-parse --show-toplevel)/scripts/check_private_terms.py" --message-file "$1"
