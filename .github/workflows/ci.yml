@@ -8,11 +8,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --python 3.12
       - run: uv run ruff check src tests && uv run ruff format --check src tests
       - run: uv run mypy
       - run: uv run pytest -q
+      # Owner's private words in added lines and commit messages (AGENTS.md). Forks get no secret.
+      - name: Private terms
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          REQUIRE: ${{ github.event.pull_request.head.repo.fork != true && '--require-list' || '' }}
+        run: python3 scripts/check_private_terms.py $REQUIRE --base "$BASE_SHA"
   helper:
     runs-on: macos-15
     steps:

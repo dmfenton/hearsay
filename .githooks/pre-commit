@@ -1,0 +1,4 @@
+#!/bin/sh
+# Household-private words in staged lines (AGENTS.md). Install once per clone:
+#   git config core.hooksPath .githooks
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check_private_terms.py"
