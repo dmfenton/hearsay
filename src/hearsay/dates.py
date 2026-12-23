@@ -31,6 +31,8 @@ _PATTERN = re.compile(
     re.IGNORECASE,
 )
 _OFFSETS = {"today": 0, "tonight": 0, "tomorrow": 1, "tmrw": 1, "yesterday": -1}
+# "Dec 30" said within this many days after it is the one that just passed.
+JUST_PASSED = 60
 # limit: a long message rarely names more than a few days; more would crowd the line.
 MAX_NOTES = 3
 
@@ -57,11 +59,11 @@ def _on(year: int, month: int, day: int) -> date | None:
 
 
 def month_day(month: str, day: int, sent: date) -> date | None:
-    """The date in the year that puts it nearest the day the message was sent."""
+    """The coming one, as plans are ahead, unless it was in the last weeks: "Dec 30 was fun"."""
     number = MONTHS.index(month[:3].casefold()) + 1
     years = (sent.year - 1, sent.year, sent.year + 1)
     days = [d for year in years if (d := _on(year, number, day)) is not None]
-    return min(days, key=lambda d: abs(d - sent), default=None)
+    return next((d for d in days if d >= sent - timedelta(days=JUST_PASSED)), None)
 
 
 def day_of_month(day: int, sent: date) -> date | None:

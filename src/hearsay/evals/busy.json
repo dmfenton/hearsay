@@ -98,6 +98,23 @@
       }
     },
     {
+      "name": "Quill house",
+      "messages": [],
+      "filler": {
+        "days": 28, "hours": 1.9,
+        "people": ["Marta Quill", "Jonah Quill", "Me"],
+        "lines": [
+          "Whose turn is it to cook?",
+          "The dishwasher is done",
+          "Out of milk again",
+          "Can someone let the cat in?",
+          "Home in twenty",
+          "Lights off downstairs please",
+          "Who took my charger?"
+        ]
+      }
+    },
+    {
       "name": "Project Otter",
       "messages": [
         [4.4, "Dev Rao", "The offsite is in Denver, I land at DEN 2:15 on the 19th"],
@@ -240,13 +257,14 @@
     }
   ],
   "cases": [
+    {"question": "When do Jonah and Marta have lessons?", "expect_all": ["wednesday", "saturday"]},
     {"question": "When is the block party?", "expect_all": ["31"]},
     {"question": "Where is the anniversary dinner?", "expect_all": ["lantern house"]},
     {"question": "Is the piano tuner coming today?", "expect_any": ["no,", "no.", "not coming", "cancel"], "expect_none": ["yes"]},
     {"question": "What days does Marta teach pottery?", "expect_all": ["monday", "thursday"]},
     {"question": "What days does Jonah have climbing?", "expect_all": ["wednesday", "saturday"], "expect_none": ["tuesday"]},
     {"question": "Did Marta or Jonah say when climbing is?", "expect_all": ["wednesday"]},
-    {"question": "When does Lucy land at DEN?", "expect_all": ["4:40"]},
+    {"question": "When does Lucy land at DEN?", "expect_all": ["4:40", "19"]},
     {"question": "Where is the family reunion?", "expect_all": ["willow lake"]},
     {"question": "When is my dentist appointment?", "expect_all": ["20", "9:10"]},
     {"question": "What's the gate code for the ladder?", "expect_all": ["0852"]},

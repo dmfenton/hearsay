@@ -38,3 +38,7 @@ def test_a_weekday_beside_a_date_is_that_date():
 def test_other_numbers_are_not_dates():
     for text in ("the 2nd time", "the 3rd floor", "you may 5 of us", "Feb 30", "the 32nd"):
         assert notes(text, FRIDAY) == ""
+
+
+def test_a_month_day_is_the_coming_one():
+    assert notes("Reunion is July 10", date(2026, 12, 30)) == " [July 10 = Sat Jul 10]"

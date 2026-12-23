@@ -6,10 +6,11 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
+from itertools import islice
 from typing import Any
 
 from hearsay.catalog import MAX_ROWS, ChatSummary, local, people, summarize, words
-from hearsay.dates import notes
+from hearsay.dates import WEEKDAYS, notes
 from hearsay.feed import Chat, Message, participants
 from hearsay.rank import ASKING, Ranker, stems, topic_words
 
@@ -35,6 +36,11 @@ CLOSE_SECOND = 0.8
 LOOK_AFTER = 2
 # Partial matches `search` falls back to.
 PARTIAL_HITS = 8
+# With several people named, at most this many chats and messages (a group and two people).
+PEOPLE_CHATS = 3
+PEOPLE_MESSAGES = 36
+_ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
+_WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d)?\s?[ap]m\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
 
 
@@ -79,6 +85,8 @@ class TextTools:
 
     chats: Sequence[Chat]
     opened: dict[str, Chat] = field(default_factory=dict)
+    # The question asks for a day or an hour.
+    asks_when: bool = False
 
     @cached_property
     def _rank(self) -> Ranker:
@@ -164,6 +172,7 @@ class TextTools:
         """`look`, run by code before the model's first call, so a plain question needs only the
         answer step: for the people the question names, else for the chats that match its topic
         best. None when neither matches."""
+        self.asks_when = bool(_ASKS_WHEN.search(question))
         names: list[str] = []
         for word in _CAPITALIZED.findall(question):
             if self._names_someone(word) and not any(word in n.split() for n in names):
@@ -222,14 +231,15 @@ class TextTools:
         topic = stems(" ".join(topic_words(about)))
         rows = self._chats_of(name)
         theirs = [c for c in (self._chat(r.id) for r in rows) if c is not None]
-        people_named = [] if theirs else [p.strip() for p in name.split(",") if p.strip()]
-        if len(people_named) > 1:
-            # Several people without a chat together: the best chat of each.
-            chosen = [c for p in people_named if (c := self._best_with(p, topic)) is not None]
-            chosen = list({c.id: c for c in chosen}.values())
-            if chosen:
-                return self._show(chosen[:LOOK_CHATS], about, name)
         ranked = self._rank.best(topic, theirs)
+        people_named = [p.strip() for p in name.split(",") if p.strip()]
+        sure = ranked and ranked[0][0] >= self._rank.whole(topic) / 2
+        if len(people_named) > 1 and not sure:
+            # Several people, and no chat they share is clearly about it: each one's own chat too.
+            own = [self._best_with(p, topic) for p in people_named]
+            chosen = list({c.id: c for c in [*own, *theirs[:1]] if c is not None}.values())
+            if chosen:
+                return self._show(chosen[:PEOPLE_CHATS], about, name, limit=PEOPLE_MESSAGES)
         if ranked:
             return self._show(_close(ranked), about, name)
         if not theirs:
@@ -245,7 +255,9 @@ class TextTools:
     def _best_with(self, name: str, topic: frozenset[str]) -> Chat | None:
         theirs = [c for r in summarize(self.chats, name=name) if (c := self._chat(r.id))]
         ranked = self._rank.best(topic, theirs)
-        return ranked[0][1] if ranked else next(iter(theirs), None)
+        if ranked and ranked[0][0] >= self._rank.whole(topic) / 2:
+            return ranked[0][1]
+        return min(theirs, key=lambda c: len(participants(c)), default=None)
 
     def _show(
         self, chats: Sequence[Chat], about: str, who: str = "", limit: int = LOOK_MESSAGES
@@ -261,12 +273,27 @@ class TextTools:
             lines += _day_lines(chat, indexes)
         return "\n".join(lines)
 
+    @staticmethod
+    def _tail(chat: Chat, limit: int) -> list[int]:
+        return list(range(max(0, len(chat.messages) - limit), len(chat.messages)))
+
+    def _scheduled(self, chat: Chat, who: str, limit: int) -> list[int]:
+        """For "when" with no mention of the topic: the messages that give days or hours, first
+        those of the people asked about, then the newest ones."""
+        asked = words(who)
+        dated = [i for i, m in enumerate(chat.messages) if _WHEN.search(m.text)]
+        dated.sort(key=lambda i: (bool(asked & words(chat.messages[i].sender)), i), reverse=True)
+        kept = set(dated[: max(1, limit * 2 // 3)])
+        newest = (i for i in range(len(chat.messages) - 1, -1, -1) if i not in kept)
+        kept |= set(islice(newest, limit - len(kept)))
+        return sorted(kept)
+
     def _excerpt(self, chat: Chat, topic: frozenset[str], who: str, limit: int) -> list[int]:
         scores = self._rank.own(chat, topic, who)
         best = max(scores, default=0.0)
         end = len(chat.messages)
         if best <= 0:
-            return list(range(max(0, end - limit), end))
+            return self._scheduled(chat, who, limit) if self.asks_when else self._tail(chat, limit)
         # A word or two in passing is no mention when another message says much more.
         mentions = [i for i, score in enumerate(scores) if score >= best / 2]
         first = max(0, mentions[0] - LOOK_BEFORE)
