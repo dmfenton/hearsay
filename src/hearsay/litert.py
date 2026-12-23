@@ -1,7 +1,7 @@
-"""An experiment: the local model through Google's LiteRT-LM on the Mac's GPU instead of MLX.
+"""The local model through Google's LiteRT-LM, on the Mac's GPU.
 
-On a 24 GB M2, Gemma 4 E4B scored the same as on MLX with a smaller memory footprint, and its
-multi-token prediction drafts several tokens at a time. Install with `hearsay[litert]`.
+The same Gemma 4 E4B as on MLX, with as few mistakes on the bundled eval, but it loads faster,
+takes less memory, and drafts several tokens at a time (multi-token prediction).
 """
 
 from __future__ import annotations

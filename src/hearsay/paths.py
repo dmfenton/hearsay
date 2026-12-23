@@ -32,6 +32,11 @@ def prepared_file() -> Path:
     return support() / "prepared.safetensors"
 
 
+def compiled() -> Path:
+    """LiteRT-LM's compiled programs for this Mac's GPU, so only the first start compiles them."""
+    return support() / "litert-cache"
+
+
 def remote_file() -> Path:
     """The remote URL's secret and how it is shared (owner-only)."""
     return support() / "remote.json"

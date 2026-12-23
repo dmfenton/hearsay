@@ -60,16 +60,17 @@ def check_mac() -> bool:
 def choose_model(requested: str | None) -> str:
     _step("2. The local model")
     saved = service.saved_model()
+    by_hand = bool(requested) or service.chosen_by_hand()
     if requested:
         chosen = requested
-    elif saved:
+    elif saved and by_hand:
         chosen = saved
         _say("→", "Keeping your choice (change it with: hearsay setup --model <id>)", DIM)
     else:
         pick = model.choose(memory_gb())
         chosen = pick.id
         _say("→", f"{pick.label}, {pick.gigabytes:.0f} GB, picked for this Mac's memory", DIM)
-    paths.settings_file().write_text(json.dumps({"model": chosen}, indent=2) + "\n")
+    service.save_model(chosen, by_hand=by_hand)
     if model.downloaded(chosen):
         _say("✓", f"{chosen} is downloaded")
         return chosen
@@ -187,8 +188,8 @@ def connect_clients() -> None:
 
 
 def read_ahead() -> None:
-    _step("6. Read the instructions once")
-    _say("…", "The model reads its instructions and saves that work to disk…", DIM)
+    _step("6. Get the model ready")
+    _say("…", "The slow first start, once: later ones reuse its work…", DIM)
     status = service.prepare().get("status")
     if status in ("prepared", "unchanged"):
         _say("✓", "Ready. Between questions Hearsay holds no model in memory.")
@@ -226,9 +227,8 @@ def doctor() -> int:
     for name, state in sorted(texts.sources.items()):
         _say("✓" if state == "ok" else "–", f"{name}: {state}")
     _say("✓" if texts.state == "fresh" else "–", f"{len(texts.chats)} chats, feed {texts.state}")
-    prepared = paths.prepared_file()
-    saved = prepared.exists()
-    _say("✓" if saved else "–", f"Saved instructions read: {'yes' if saved else 'not yet'}")
+    saved = paths.compiled() if model.is_litert(chosen) else paths.prepared_file()
+    _say("✓" if saved.exists() else "–", f"Model ready: {'yes' if saved.exists() else 'not yet'}")
     url = remote.url()
     _say("✓" if url else "–", f"Remote: {'on (hearsay remote url)' if url else 'off'}")
     return 0

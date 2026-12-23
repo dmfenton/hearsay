@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from hearsay import agent, engine, feed, paths
-from hearsay.model import DEFAULT_MODEL, ModelUnavailable
+from hearsay.model import DEFAULT_MODEL, RETIRED_PICKS, ModelUnavailable
 
 # A question, not a pasted document.
 QUESTION_CHARS = 500
@@ -21,13 +21,29 @@ class InputError(ValueError):
     """A short reason the arguments were refused."""
 
 
-def saved_model() -> str | None:
+def _settings() -> dict[str, object]:
     try:
         settings = json.loads(paths.settings_file().read_text())
     except (OSError, ValueError):
-        return None
-    chosen = settings.get("model") if isinstance(settings, dict) else None
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def saved_model() -> str | None:
+    chosen = _settings().get("model")
     return chosen if isinstance(chosen, str) and chosen else None
+
+
+def chosen_by_hand() -> bool:
+    """The owner named the saved model, so setup keeps it. Before 1.1.0 nothing recorded that; an
+    old automatic pick counts as automatic."""
+    by_hand = _settings().get("by_hand")
+    return by_hand if isinstance(by_hand, bool) else saved_model() not in (None, *RETIRED_PICKS)
+
+
+def save_model(model_id: str, *, by_hand: bool) -> None:
+    settings = {"model": model_id, "by_hand": by_hand}
+    paths.settings_file().write_text(json.dumps(settings, indent=2) + "\n")
 
 
 def model_id() -> str:
@@ -84,4 +100,5 @@ def prepare() -> dict[str, object]:
         except ModelUnavailable as error:
             return {"status": "model_unavailable", "reason": str(error)}
         changed = model.prepare()
+        model.close()
     return {"status": "prepared" if changed else "unchanged"}

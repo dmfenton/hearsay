@@ -1,4 +1,5 @@
-"""The local model, through Apple's MLX. Weights are downloaded once and read offline."""
+"""Which local model to use, and the ones that run on Apple's MLX (`litert.py` has the rest).
+Weights are downloaded once and read offline."""
 
 from __future__ import annotations
 
@@ -28,14 +29,16 @@ class Choice:
 
 
 # The smallest models that pass the bundled eval, picked for memory while answering (between
-# questions none is loaded). Gemma 4 E4B (QAT, 4-bit) scores 7/7 at about 7 GB, three times
-# faster than the 12B (also 7/7, about 10 GB, `hearsay setup --model`). On Macs with less than
-# 16 GB, Gemma 4 E2B (about 3 GB) scores 6/7: it can lead with a superseded date in a long
+# questions none is loaded). Gemma 4 E4B made 2 mistakes in 33 questions on LiteRT-LM and 3 on
+# MLX, where it also took a third longer and 1 to 2 GB more. The 12B is three times slower. On
+# Macs with less than 16 GB, Gemma 4 E2B (about 3 GB) can lead with a superseded date in a long
 # back-and-forth. The 26B mixture of experts needs 14 GB and swapped a busy 24 GB Mac.
 MODELS = (
-    Choice("mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit", "Gemma 4 E4B (4-bit QAT)", 7.5, 16),
+    Choice("litert-community/gemma-4-E4B-it-litert-lm", "Gemma 4 E4B (LiteRT-LM)", 3.5, 16),
     Choice("mlx-community/gemma-4-e2b-it-4bit", "Gemma 4 E2B (4-bit)", 3.6, 8),
 )
+# What setup picked by itself before 1.1.0; a Mac that still has it moves to the new pick.
+RETIRED_PICKS = ("mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit",)
 DEFAULT_MODEL = MODELS[0].id
 # Tokens per prefill pass (mlx_lm generate_step's default).
 PREFILL_STEP = 2048
