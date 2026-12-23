@@ -33,6 +33,17 @@ class Traced:
         return reply
 
 
+def _filler(raw: Mapping[str, Any]) -> list[list[Any]]:
+    """Everyday chatter around the messages that matter: `lines` in turn, from `people` in turn,
+    one every `hours` for `days`."""
+    count = int(raw["days"] * 24 / raw["hours"])
+    lines, people = raw["lines"], raw["people"]
+    return [
+        [(i + 0.5) * raw["hours"] / 24, people[i % len(people)], lines[i % len(lines)]]
+        for i in range(count)
+    ]
+
+
 def synthetic(document: Mapping[str, Any]) -> tuple[datetime, tuple[Chat, ...]]:
     now = datetime.fromisoformat(document["now"])
     chats = tuple(
@@ -40,16 +51,22 @@ def synthetic(document: Mapping[str, Any]) -> tuple[datetime, tuple[Chat, ...]]:
             id=f"c{index:08x}",
             service="whatsapp" if raw.get("service") == "whatsapp" else "imessage",
             name=raw["name"],
-            messages=from_rows(raw["messages"] * int(raw.get("repeat", 1)), now),
+            messages=from_rows(
+                [
+                    *(raw["messages"] * int(raw.get("repeat", 1))),
+                    *(_filler(raw["filler"]) if "filler" in raw else []),
+                ],
+                now,
+            ),
         )
         for index, raw in enumerate(document["chats"], start=1)
     )
     return now, chats
 
 
-# The set every model is chosen by, a longer one that tells close models apart, and one written
-# after the lookup fixes that the longer one led to.
-SETS = ("cases.json", "more.json", "fresh.json")
+# The set every model is chosen by, a longer one that tells close models apart, one written
+# after the lookup fixes that the longer one led to, and one of long, busy chats.
+SETS = ("cases.json", "more.json", "fresh.json", "busy.json")
 
 
 def cases(name: str = SETS[0]) -> Mapping[str, Any]:

@@ -46,6 +46,8 @@ def engine(monkeypatch, tmp_path):
         SpeculativeDecodingConfig=lambda mode: mode,
         SpeculativeDecodingMode=SimpleNamespace(ON=1),
         SamplerConfig=lambda **_: None,
+        LogSeverity=SimpleNamespace(ERROR=4),
+        set_min_log_severity=lambda _: None,
     )
     hub = SimpleNamespace(hf_hub_download=lambda *_, **__: "weights")
     monkeypatch.setitem(sys.modules, "litert_lm", fake)
@@ -67,9 +69,9 @@ def test_later_turns_go_to_the_same_conversation(engine):
     assert [c.sent for c in engine.opened] == [["q", "result"]]
 
 
-def test_a_whole_answer_stops_the_model_and_ends_that_conversation(engine):
+def test_rambling_past_a_whole_call_is_stopped(engine):
     answer = '{"tool": "answer", "arguments": {"answer": "Noon"}}'
-    engine.replies += [[answer[:20], answer[20:], " and more"], ["again"]]
+    engine.replies += [[answer[:20], answer[20:], *["more"] * 20], ["again"]]
     assert engine.model.chat([SYSTEM, QUESTION], 10) == answer
     assert engine.opened[0].cancelled
     turns = [SYSTEM, QUESTION, {"role": "assistant", "content": answer}]

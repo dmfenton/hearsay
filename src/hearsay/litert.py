@@ -12,13 +12,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from hearsay.agent import parse_call
 from hearsay.model import ModelUnavailable, reply_complete, visible_reply, weights_file
 from hearsay.turns import Message, continuation
 
 # The engine reserves room for this many tokens (the prompt, tool results and replies of one
 # question) when it loads.
 CONTEXT_TOKENS = 16_384
+# Pieces a reply may run on after its whole tool call before it is stopped.
+GRACE_PARTS = 16
 
 
 def _text(part: Any) -> str:
@@ -37,6 +38,7 @@ class LiteRtModel:
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
         try:
             self._lm: Any = importlib.import_module("litert_lm")
+            self._lm.set_min_log_severity(self._lm.LogSeverity.ERROR)
             hub: Any = importlib.import_module("huggingface_hub")
             weights = hub.hf_hub_download(model_id, weights_file(model_id), local_files_only=True)
             cache.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -83,18 +85,19 @@ class LiteRtModel:
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
         prompt = self._next(messages)
         self._seen = []  # until this reply is complete the conversation is not reusable
-        text, stopped = "", False
+        text, whole, extra, stopped = "", "", 0, False
         for part in self._conversation.send_message_stream(prompt, max_output_tokens=max_tokens):
-            if stopped:
-                continue  # drain what was already on its way
-            text += _text(part)
-            # Stop at a whole answer. A stopped conversation can't be continued, so other tool
-            # calls run to their own end.
-            if text.rstrip().endswith(("}", ">")) and reply_complete(text):
-                call = parse_call(visible_reply(text))
-                if call is not None and call[0] == "answer":
+            if whole:
+                extra += 1
+                # A model that ends its turn by itself leaves a conversation that can go on; one
+                # that rambles past its call is stopped, and the next turn starts a new one.
+                if extra > GRACE_PARTS and not stopped:
                     stopped = True
                     self._conversation.cancel_process()
+                continue
+            text += _text(part)
+            if text.rstrip().endswith(("}", ">")) and reply_complete(text):
+                whole = text
         if not stopped:
             self._seen = list(messages)
-        return visible_reply(text)
+        return visible_reply(whole or text)
