@@ -20,3 +20,21 @@ def test_notes_beside_the_message():
     assert notes("Hike next Saturday? 8am", FRIDAY) == " [next Saturday = Sat Jan 16]"
     assert notes("See you tomorrow", FRIDAY) == " [tomorrow = Sat Jan 9]"
     assert notes("No dates here", FRIDAY) == ""
+
+
+def test_a_date_gets_its_weekday():
+    assert notes("Could we swap to the 27th?", FRIDAY) == " [the 27th = Wed Jan 27]"
+    assert notes("The recital is on the 17th at 4", FRIDAY) == " [the 17th = Sun Jan 17]"
+    assert notes("the 5th?", FRIDAY) == " [the 5th = Fri Feb 5]"
+    assert notes("Dec 30 was fun", FRIDAY) == " [Dec 30 = Wed Dec 30]"
+
+
+def test_a_weekday_beside_a_date_is_that_date():
+    assert notes("How about Friday Jan 15?", date(2026, 12, 29)) == " [Friday Jan 15 = Fri Jan 15]"
+    text = "Saturday the 16th instead?"
+    assert notes(text, date(2026, 12, 30)) == " [Saturday the 16th = Sat Jan 16]"
+
+
+def test_other_numbers_are_not_dates():
+    for text in ("the 2nd time", "the 3rd floor", "you may 5 of us", "Feb 30", "the 32nd"):
+        assert notes(text, FRIDAY) == ""

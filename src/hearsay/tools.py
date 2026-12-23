@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from hearsay.catalog import MAX_ROWS, local, people, summarize, words
+from hearsay.catalog import MAX_ROWS, ChatSummary, local, people, summarize, words
 from hearsay.dates import notes
 from hearsay.feed import Chat, Message, participants
 
@@ -172,8 +172,9 @@ class TextTools:
         answer step: for the first person the question names, else for the chat that mentions
         the question's topic most. None when neither matches."""
         named = [w for w in _CAPITALIZED.findall(question) if self._names_someone(w)]
-        about = " ".join(sorted(_topic(question) - {w.casefold() for w in named}))
-        name = named[0] if named else self._busiest_on(_topic(about))
+        spoken = {form for w in named for form in (w.casefold(), f"{w.casefold()}'s")}
+        about = " ".join(sorted(_topic(question.replace("\u2019", "'")) - spoken))
+        name = self._full_name(question, named[0]) if named else self._busiest_on(_topic(about))
         if not name:
             return None
         arguments = {"name": name, "about": about}
@@ -190,13 +191,31 @@ class TextTools:
             for label in (chat.name, *participants(chat))
         )
 
+    def _full_name(self, question: str, first: str) -> str:
+        """ "Sam Keller" when the question says so and a chat has that name: two people can share
+        a first name."""
+        found = re.search(rf"\b{re.escape(first)} [A-Z][a-z]+", question)
+        return found[0] if found and summarize(self.chats, name=found[0]) else first
+
     def _busiest_on(self, topic: set[str]) -> str:
-        counts = [
-            (sum(bool(topic & words(m.text)) for m in chat.messages), chat.name)
-            for chat in self.chats
-        ]
-        best = max(counts, default=(0, ""))
-        return best[1] if best[0] else ""
+        """The chat where one message, with the chat's name, covers most of the topic's words
+        ("book club", not "I'll book the court"), then the one that mentions them most."""
+        best: tuple[int, int, str] = (0, 0, "")
+        for chat in self.chats:
+            title = words(chat.name)
+            hits = [found for m in chat.messages if (found := topic & words(m.text))]
+            covered = max((len(found | (topic & title)) for found in hits), default=0)
+            best = max(best, (covered, len(hits), chat.name))
+        return best[2] if best[0] else ""
+
+    def _chats_of(self, name: str) -> tuple[ChatSummary, ...]:
+        """Chats by one name, or by several people who share them ("Ines Duarte, Carl Roe")."""
+        rows = summarize(self.chats, name=name) if name else ()
+        parts = [part.strip() for part in name.split(",") if part.strip()]
+        if rows or len(parts) < 2:
+            return rows
+        shared = set.intersection(*({r.id for r in summarize(self.chats, name=p)} for p in parts))
+        return tuple(r for r in summarize(self.chats) if r.id in shared)
 
     def _look(self, arguments: Mapping[str, Any]) -> str:
         """The person's chats from the first mention of the topic through the newest messages;
@@ -204,7 +223,7 @@ class TextTools:
         name = str(arguments.get("name") or "").strip()
         about = str(arguments.get("about") or "")
         topic = _topic(about)
-        rows = summarize(self.chats, name=name) if name else ()
+        rows = self._chats_of(name)
         chats = [c for c in (self._chat(r.id) for r in rows[:LOOK_CHATS]) if c is not None]
         found = next((part for c in chats if (part := self._from_mention(c, topic))), "")
         if found:

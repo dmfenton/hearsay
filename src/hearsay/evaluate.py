@@ -7,6 +7,7 @@ in a group chat, a question the texts don't answer, and a busy chat that is only
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import time
@@ -16,7 +17,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from hearsay import agent, engine
+from hearsay import agent, dates, engine
 from hearsay.feed import Chat, from_rows
 
 
@@ -46,8 +47,9 @@ def synthetic(document: Mapping[str, Any]) -> tuple[datetime, tuple[Chat, ...]]:
     return now, chats
 
 
-# The set every model is chosen by, then a longer one that tells close models apart.
-SETS = ("cases.json", "more.json")
+# The set every model is chosen by, a longer one that tells close models apart, and one written
+# after the lookup fixes that the longer one led to.
+SETS = ("cases.json", "more.json", "fresh.json")
 
 
 def cases(name: str = SETS[0]) -> Mapping[str, Any]:
@@ -56,10 +58,26 @@ def cases(name: str = SETS[0]) -> Mapping[str, Any]:
     return loaded
 
 
-def passed(case: Mapping[str, Any], answer: str) -> bool:
+_DATED = re.compile(
+    rf"\b({'|'.join(dates.WEEKDAYS)}),?\s+(?:the\s+)?([a-z]+)\s+(\d{{1,2}})", re.IGNORECASE
+)
+
+
+def weekdays_match(answer: str, now: datetime) -> bool:
+    """No "Saturday, January 17" when that is a Sunday."""
+    for weekday, month, number in _DATED.findall(answer):
+        if month[:3].casefold() in dates.MONTHS:
+            day = dates.month_day(month, int(number), now.date())
+            if day is None or dates.WEEKDAYS[day.weekday()] != weekday.casefold():
+                return False
+    return True
+
+
+def passed(case: Mapping[str, Any], answer: str, now: datetime) -> bool:
     text = answer.casefold()
     return (
-        all(term in text for term in case.get("expect_all", []))
+        weekdays_match(answer, now)
+        and all(term in text for term in case.get("expect_all", []))
         and (not case.get("expect_any") or any(term in text for term in case["expect_any"]))
         and not any(term in text for term in case.get("expect_none", []))
     )
@@ -71,7 +89,7 @@ def run(model: agent.ChatModel, document: Mapping[str, Any]) -> int:
     for case in document["cases"]:
         started = time.monotonic()
         result = agent.ask(model, chats, case["question"], now=now)
-        ok = passed(case, result.answer)
+        ok = passed(case, result.answer, now)
         score += ok
         seconds = time.monotonic() - started
         mark = "\033[32m✓\033[0m" if ok else "\033[31m✗\033[0m"

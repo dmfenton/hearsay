@@ -46,7 +46,8 @@ When you have read enough, finish with the answer tool:
 ledger: at most two short lines, each "proposal (who, date) -> what happened" (agreed by
 everyone, turned down, moved, no reply, called off).
 answer: one or two sentences. Work out a relative date ("next Saturday") from the day the
-message was sent, and give the weekday with the date. A date proposed and later turned down or
+message was sent, and give the weekday with the date.
+Give the time of day too when the texts have one. A date proposed and later turned down or
 left open is not the date: say the plan is not set, or was called off. If the texts do not say,
 answer "Not found in the texts." """
 

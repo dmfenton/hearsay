@@ -94,3 +94,9 @@ def test_bundled_question_sets_load():
         document = evaluate.cases(name)
         _, chats = evaluate.synthetic(document)
         assert chats and all(c["question"] for c in document["cases"])
+
+
+def test_eval_fails_a_weekday_that_is_not_its_date():
+    now, _ = evaluate.synthetic(evaluate.cases())
+    assert evaluate.weekdays_match("It is on Sunday, January 17th.", now)
+    assert not evaluate.weekdays_match("It is on Saturday, January 17th.", now)

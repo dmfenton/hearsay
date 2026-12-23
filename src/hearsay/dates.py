@@ -1,7 +1,8 @@
-"""Relative days in a message, worked out from the day it was sent.
+"""The days a message names, worked out from the day it was sent.
 
 Small models get calendar arithmetic wrong ("next Saturday" said on a Friday): code does it and
-the model reads the result beside the message, e.g. `[next Saturday = Sat Jan 16]`.
+the model reads the result beside the message, e.g. `[next Saturday = Sat Jan 16]`. A date gets
+its weekday the same way: `[the 27th = Wed Jan 27]`.
 """
 
 from __future__ import annotations
@@ -10,9 +11,23 @@ import re
 from datetime import date, timedelta
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_DAY = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+# "Jan 15", "January 15th"; months are capitalized, so "may 5 of us come" is no date.
+_MONTH = (
+    r"(?P<month>(?-i:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)\.?\s+"
+    r"(?P<month_day>\d{1,2})(?:st|nd|rd|th)?\b(?!:)"
+)
+# "the 27th", but not "the 2nd time" or "the 3rd floor".
+_ORDINAL = (
+    r"the\s+(?P<day>\d{1,2})(?:st|nd|rd|th)\b"
+    r"(?=\s*(?:$|[,.?!;)]|(?:at|or|and|is|works|if|for|from|then|instead|won't|could)\b))"
+)
+# A weekday beside a date is that date, never the coming weekday: "Friday Jan 15".
 _PATTERN = re.compile(
-    r"\b(?:(this|next|on)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b"
-    r"|\b(today|tonight|tomorrow|tmrw|yesterday)\b",
+    rf"\b(?:(?:{_DAY}),?\s+)?(?:{_MONTH}|{_ORDINAL})"
+    rf"|\b(?:(?:this|next|on)\s+)?(?:{_DAY})s?\b"
+    r"|\b(?:today|tonight|tomorrow|tmrw|yesterday)\b",
     re.IGNORECASE,
 )
 _OFFSETS = {"today": 0, "tonight": 0, "tomorrow": 1, "tmrw": 1, "yesterday": -1}
@@ -34,12 +49,45 @@ def resolve(phrase: str, sent: date) -> date:
     return sent + timedelta(days=ahead)
 
 
+def _on(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def month_day(month: str, day: int, sent: date) -> date | None:
+    """The date in the year that puts it nearest the day the message was sent."""
+    number = MONTHS.index(month[:3].casefold()) + 1
+    years = (sent.year - 1, sent.year, sent.year + 1)
+    days = [d for year in years if (d := _on(year, number, day)) is not None]
+    return min(days, key=lambda d: abs(d - sent), default=None)
+
+
+def day_of_month(day: int, sent: date) -> date | None:
+    """The coming day with that number, from the day the message was sent."""
+    for ahead in range(3):
+        years, month = divmod(sent.month - 1 + ahead, 12)
+        found = _on(sent.year + years, month + 1, day)
+        if found is not None and found >= sent:
+            return found
+    return None
+
+
 def notes(text: str, sent: date) -> str:
-    """` [next Saturday = Sat Jan 16]` for each relative day in the text, or ""."""
+    """` [next Saturday = Sat Jan 16]` for each day the text names, or ""."""
     found: list[str] = []
     for match in _PATTERN.finditer(text):
         phrase = " ".join(match.group(0).split())
-        day = resolve(phrase, sent)
+        day: date | None
+        if match["month"]:
+            day = month_day(match["month"], int(match["month_day"]), sent)
+        elif match["day"]:
+            day = day_of_month(int(match["day"]), sent)
+        else:
+            day = resolve(phrase, sent)
+        if day is None:
+            continue
         note = f"{phrase} = {day:%a %b} {day.day}"
         if note not in found:
             found.append(note)

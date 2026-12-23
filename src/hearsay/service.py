@@ -53,6 +53,7 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
             if texts.state == "unavailable":
                 return {"status": "texts_unavailable", "sources": dict(texts.sources)}
             result = agent.ask(model, texts.chats, question, now=now)
+            model.close()
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
 

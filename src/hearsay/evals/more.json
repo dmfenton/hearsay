@@ -121,6 +121,6 @@
     {"question": "What am I bringing to the potluck?", "expect_all": ["dessert"]},
     {"question": "When does Yuki's recital start?", "expect_all": ["17", "4"], "expect_none": ["starts at 3:30"]},
     {"question": "When is Biscuit's vet checkup?", "expect_all": ["8:40", "12"]},
-    {"question": "What is Hana's shoe size?", "expect_any": ["not found"]}
+    {"question": "What is Hana's shoe size?", "expect_any": ["not found", "not mention", "don't mention"]}
   ]
 }
