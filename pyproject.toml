@@ -19,6 +19,10 @@ dependencies = [
   "huggingface-hub>=0.30",
 ]
 
+[project.optional-dependencies]
+# An experiment: Gemma 4 on Google's LiteRT-LM instead of MLX (src/hearsay/litert.py).
+litert = ["litert-lm-api>=0.21.0; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+
 [project.urls]
 Homepage = "https://github.com/dmfenton/hearsay"
 
@@ -49,7 +53,7 @@ mypy_path = "src"
 packages = ["hearsay"]
 
 [[tool.mypy.overrides]]
-module = ["mlx_lm.*", "mlx.*", "huggingface_hub.*"]
+module = ["mlx_lm.*", "mlx.*", "huggingface_hub.*", "litert_lm.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

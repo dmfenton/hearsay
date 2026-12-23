@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from hearsay import agent, feed, paths
-from hearsay.model import DEFAULT_MODEL, MlxModel, ModelUnavailable
+from hearsay import agent, engine, feed, paths
+from hearsay.model import DEFAULT_MODEL, ModelUnavailable
 
 # A question, not a pasted document.
 QUESTION_CHARS = 500
@@ -46,7 +46,7 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
         reading = pool.submit(feed.load, days=days, now=now)
         with one_model(wait=True):
             try:
-                model = MlxModel(model_id(), paths.prepared_file(), agent.PREFIX)
+                model = engine.load(model_id(), paths.prepared_file(), agent.PREFIX)
             except ModelUnavailable as error:
                 return {"status": "model_unavailable", "reason": str(error)}
             texts = reading.result()
@@ -79,7 +79,7 @@ def prepare() -> dict[str, object]:
     Nothing runs in the background: between questions Hearsay holds no model in memory."""
     with one_model(wait=True):
         try:
-            model = MlxModel(model_id(), paths.prepared_file(), agent.PREFIX)
+            model = engine.load(model_id(), paths.prepared_file(), agent.PREFIX)
         except ModelUnavailable as error:
             return {"status": "model_unavailable", "reason": str(error)}
         changed = model.prepare()

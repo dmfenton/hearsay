@@ -39,6 +39,7 @@ MODELS = (
 DEFAULT_MODEL = MODELS[0].id
 # Tokens per prefill pass (mlx_lm generate_step's default).
 PREFILL_STEP = 2048
+_LITERT = "-litert-lm"
 
 
 def choose(memory_gb: float) -> Choice:
@@ -107,6 +108,9 @@ class MlxModel:
         # The start of every system prompt that never changes: read once, kept on disk.
         self._prefix = prefix
         self._model_id = model_id
+
+    def close(self) -> None:
+        """Nothing to release: MLX frees the model with the process."""
 
     def _head(self, rendered: str) -> str | None:
         """The rendered prompt up to the end of the fixed prefix, or None without one."""
@@ -210,16 +214,31 @@ class MlxModel:
         return visible_reply(text)
 
 
+def is_litert(model_id: str) -> bool:
+    """Google publishes its LiteRT-LM weights in repositories named <model>-litert-lm."""
+    return model_id.endswith(_LITERT)
+
+
+def weights_file(model_id: str) -> str:
+    """The desktop GPU file; the same repository also holds phone, web and NPU builds."""
+    return model_id.rsplit("/", 1)[-1].removesuffix(_LITERT) + ".litertlm"
+
+
 def download(model_id: str) -> Path:
     """The one network step: the public model weights. Never a question or a message."""
     hub: Any = importlib.import_module("huggingface_hub")
+    if is_litert(model_id):
+        return Path(hub.hf_hub_download(model_id, weights_file(model_id)))
     return Path(hub.snapshot_download(model_id))
 
 
 def downloaded(model_id: str) -> bool:
     hub: Any = importlib.import_module("huggingface_hub")
     try:
-        hub.snapshot_download(model_id, local_files_only=True)
+        if is_litert(model_id):
+            hub.hf_hub_download(model_id, weights_file(model_id), local_files_only=True)
+        else:
+            hub.snapshot_download(model_id, local_files_only=True)
     except Exception:
         return False
     return True

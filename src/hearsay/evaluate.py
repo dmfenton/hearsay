@@ -16,9 +16,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from hearsay import agent
+from hearsay import agent, engine
 from hearsay.feed import Chat, from_rows
-from hearsay.model import MlxModel
 
 
 class Traced:
@@ -47,8 +46,12 @@ def synthetic(document: Mapping[str, Any]) -> tuple[datetime, tuple[Chat, ...]]:
     return now, chats
 
 
-def cases() -> Mapping[str, Any]:
-    text = resources.files("hearsay").joinpath("evals/cases.json").read_text()
+# The set every model is chosen by, then a longer one that tells close models apart.
+SETS = ("cases.json", "more.json")
+
+
+def cases(name: str = SETS[0]) -> Mapping[str, Any]:
+    text = resources.files("hearsay").joinpath("evals", name).read_text()
     loaded: Mapping[str, Any] = json.loads(text)
     return loaded
 
@@ -80,8 +83,14 @@ def run(model: agent.ChatModel, document: Mapping[str, Any]) -> int:
 def main(model_id: str, *, trace: bool = False) -> int:
     with tempfile.TemporaryDirectory() as scratch:
         # The same saved read of the instructions a real question starts from.
-        loaded = MlxModel(model_id, Path(scratch) / "prepared.safetensors", agent.PREFIX)
+        started = time.monotonic()
+        loaded = engine.load(model_id, Path(scratch) / "prepared.safetensors", agent.PREFIX)
+        print(f"loaded in {time.monotonic() - started:.1f}s")
         model: agent.ChatModel = Traced(loaded) if trace else loaded
-        document = cases()
-        score = run(model, document)
-    return 0 if score == len(document["cases"]) else 1
+        failed = 0
+        for name in SETS:
+            document = cases(name)
+            print(f"\n{name}")
+            failed += len(document["cases"]) - run(model, document)
+        loaded.close()
+    return 1 if failed else 0
