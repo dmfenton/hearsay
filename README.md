@@ -154,11 +154,14 @@ on your own domain pointing at `http://127.0.0.1:8765`. The same works for ngrok
 
 | Your Mac | Model | Download | Memory while answering | Bundled eval | Per eval case |
 | --- | --- | --- | --- | --- | --- |
-| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | about 5 GB | 44/46 | 3–6 s |
+| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | about 5 GB | 43/47 | 3–6 s |
 | 8 GB | Gemma 4 E2B, 4-bit, on Apple's [MLX](https://github.com/ml-explore/mlx-lm) | 3.6 GB | about 3 GB | 6/7* | 1–4 s |
 
 <sub>*On the first seven questions; the rest were added later. LiteRT-LM also keeps about 2 GB of
 compiled files on disk, so only its first start is slow.</sub>
+
+It still slips on questions about two people at once, on who swapped what, and on dates given only
+as "the same day". For anything that matters, check the chat it names.
 
 Between questions no model is loaded. The same E4B on MLX answered as well, but took longer and 1
 to 2 GB more memory. On the Neural Engine, E2B used the least memory and got a lunch time wrong.
