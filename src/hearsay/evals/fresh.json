@@ -1,0 +1,112 @@
+{
+  "_about": "A third synthetic set, written after the fixes the second one led to. Every person, place and message here is made up. Times are days before `now` (Sunday January 10, 2027).",
+  "now": "2027-01-10T15:00:00+00:00",
+  "chats": [
+    {
+      "name": "Emma Lund",
+      "messages": [
+        [2.0, "Emma Lund", "My train gets in Thursday at 5:10pm"],
+        [1.9, "Me", "I'll meet you at the station"],
+        [1.0, "Emma Lund", "Switched to a later train, now 6:25pm Thursday"],
+        [0.9, "Me", "Got it"]
+      ]
+    },
+    {
+      "name": "Emma Castro",
+      "messages": [
+        [2.0, "Emma Castro", "Train tickets are bought, we get in Wednesday at 11am"],
+        [1.9, "Me", "Nice"]
+      ]
+    },
+    {
+      "service": "whatsapp",
+      "name": "Garden committee",
+      "messages": [
+        [9.0, "Rosa Bell", "Planting day is Jan 23 at the community garden"],
+        [6.0, "Tom Akers", "The 23rd clashes with the street fair. The 30th?"],
+        [5.9, "Rosa Bell", "The 30th is fine by me"],
+        [5.8, "Me", "Same here"],
+        [1.4, "Tom Akers", "We start at 9:30, bring gloves"]
+      ]
+    },
+    {
+      "name": "Felix Boyd",
+      "messages": [
+        [6.0, "Felix Boyd", "I'll plant myself on your couch and watch the garden show"],
+        [5.9, "Me", "Ha, any time"]
+      ]
+    },
+    {
+      "name": "Lena Hart",
+      "messages": [
+        [5.0, "Lena Hart", "Can I borrow your tent for the weekend of the 16th?"],
+        [4.9, "Me", "Sure, pick it up Friday"],
+        [1.1, "Lena Hart", "We're not camping after all, too cold. Keep the tent!"]
+      ]
+    },
+    {
+      "name": "Gus Pratt, Olive Ray",
+      "messages": [
+        [7.0, "Gus Pratt", "Movie on Friday? The 7:15 or the 9:40"],
+        [6.9, "Olive Ray", "7:15 for me"],
+        [6.8, "Me", "Either works"],
+        [2.2, "Gus Pratt", "The 7:15 sold out so I got us the 9:40"],
+        [2.1, "Olive Ray", "Ok, I'll nap first"]
+      ]
+    },
+    {
+      "name": "Nadia Rahm",
+      "messages": [
+        [3.0, "Nadia Rahm", "Paid the deposit for the lake house, your half is $120"],
+        [2.9, "Me", "Will send it this week"]
+      ]
+    },
+    {
+      "name": "Harbor Dental",
+      "messages": [
+        [6.0, "Harbor Dental", "Your cleaning is Monday Jan 18 at 2:00 PM. Reply R to reschedule"],
+        [5.9, "Me", "R"],
+        [5.5, "Harbor Dental", "Rescheduled: Thursday Jan 21 at 10:15 AM"],
+        [5.4, "Me", "Thank you"]
+      ]
+    },
+    {
+      "name": "Victor Hale",
+      "messages": [
+        [2.0, "Victor Hale", "Brunch tomorrow at Copper Spoon, 10:30?"],
+        [1.9, "Me", "Can't tomorrow. Next Sunday?"],
+        [1.8, "Victor Hale", "Next Sunday it is, same place and time"]
+      ]
+    },
+    {
+      "name": "Joan Whitlock",
+      "messages": [
+        [4.0, "Joan Whitlock", "Do you want my old bike? Otherwise it goes to the thrift store"],
+        [3.9, "Me", "Yes please! I can come get it"],
+        [3.8, "Joan Whitlock", "It's in the garage, the side gate is open"]
+      ]
+    },
+    {
+      "name": "Pia Conti",
+      "messages": [
+        [2.5, "Pia Conti", "Concert is off, the singer has a cold. They'll refund us"],
+        [2.4, "Me", "Oh no"],
+        [0.7, "Pia Conti", "New concert date! February 12, same tickets work"]
+      ]
+    }
+  ],
+  "cases": [
+    {"question": "What time does Emma Lund's train get in?", "expect_all": ["6:25"]},
+    {"question": "When does Emma Castro arrive?", "expect_all": ["11", "wednesday"]},
+    {"question": "When is planting day at the garden?", "expect_all": ["30"], "expect_none": ["is january 23", "is scheduled for january 23", "is on january 23"]},
+    {"question": "What should I bring to planting day?", "expect_all": ["gloves"]},
+    {"question": "Does Lena still need my tent?", "expect_any": ["no,", "no.", "doesn't need", "does not need", "no longer", "not camping", "keep the tent", "keep it"], "expect_none": ["yes"]},
+    {"question": "What time is the movie with Gus and Olive?", "expect_all": ["9:40"]},
+    {"question": "How much do I owe Nadia?", "expect_all": ["120"]},
+    {"question": "When is my dental cleaning?", "expect_all": ["21", "10:15"]},
+    {"question": "When and where is brunch with Victor?", "expect_all": ["copper spoon", "10:30", "17"]},
+    {"question": "Did I say I wanted Joan's old bike?", "expect_any": ["yes"]},
+    {"question": "Is Pia's concert still happening?", "expect_any": ["february 12", "feb 12"]},
+    {"question": "What is Victor's email address?", "expect_any": ["not found", "not mention", "don't mention"]}
+  ]
+}

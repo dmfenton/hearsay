@@ -1,0 +1,276 @@
+{
+  "_about": "A fourth synthetic set: a month of long, busy chats where a few messages matter. Every person, place and message here is made up. Times are days before `now` (Sunday January 10, 2027).",
+  "now": "2027-01-10T15:00:00+00:00",
+  "chats": [
+    {
+      "name": "Maple Street crew",
+      "messages": [
+        [20.0, "Bea Lind", "Block party is Saturday Jan 30, noon to four"],
+        [6.3, "Hugo Strand", "Heads up, block party is now Sunday the 31st, same hours"]
+      ],
+      "filler": {
+        "days": 28, "hours": 0.7,
+        "people": ["Bea Lind", "Hugo Strand", "Me", "Cleo Marsh", "Arlo Finch", "Tess Rowe"],
+        "lines": [
+          "Did anyone see the sunset tonight?",
+          "My flight home was so long",
+          "What time does everyone eat dinner on a school night?",
+          "The schedule for the pool is still open",
+          "I need a new dentist story, that last one was great",
+          "Coming home late today, save me a plate",
+          "Is anyone around today?",
+          "That place on the corner closed",
+          "Who has the address for the new place?",
+          "Traffic at the airport was awful",
+          "Practice makes perfect",
+          "Kids are finally asleep",
+          "Work was a lot today",
+          "Anyone want extra tomatoes?",
+          "Meeting ran long again",
+          "I'll be there in ten",
+          "Can someone bring chairs?",
+          "Same time next week?",
+          "That movie was terrible",
+          "Happy birthday week to everyone"
+        ]
+      }
+    },
+    {
+      "name": "Marta Quill",
+      "messages": [
+        [9.1, "Marta Quill", "Booked us at Lantern House for the anniversary dinner, 22 Quarry Road"],
+        [9.05, "Me", "Perfect"],
+        [3.2, "Marta Quill", "I teach pottery Mondays and Thursdays 6 to 8 now"],
+        [0.12, "Marta Quill", "Piano tuner cancelled, he's not coming today"]
+      ],
+      "filler": {
+        "days": 28, "hours": 1.1,
+        "people": ["Marta Quill", "Me"],
+        "lines": [
+          "Good morning!",
+          "Look at this photo of the garden",
+          "Did you eat?",
+          "Call me when you can",
+          "The game is on tonight",
+          "So proud of you",
+          "What a day at work",
+          "Weather is awful here",
+          "Miss you",
+          "Dinner was lovely",
+          "I'm at the store, need anything?",
+          "The neighbors are loud again",
+          "Where did you put the good scissors?",
+          "Ok love you",
+          "Coming over soon",
+          "Did the package come?",
+          "Traffic is bad today"
+        ]
+      }
+    },
+    {
+      "name": "Jonah Quill",
+      "messages": [
+        [5.2, "Me", "I have swim on Tuesdays and Fridays at 7"],
+        [5.1, "Jonah Quill", "Mine is climbing, Wednesdays and Saturdays at 5"],
+        [0.3, "Jonah Quill", "Lazy evening here, you?"]
+      ],
+      "filler": {
+        "days": 28, "hours": 1.7,
+        "people": ["Jonah Quill", "Me"],
+        "lines": [
+          "Good morning!",
+          "Look at this photo of the garden",
+          "Did you eat?",
+          "Call me when you can",
+          "The game is on tonight",
+          "So proud of you",
+          "What a day at work",
+          "Weather is awful here",
+          "Miss you",
+          "Dinner was lovely",
+          "I'm at the store, need anything?",
+          "The neighbors are loud again",
+          "Where did you put the good scissors?",
+          "Ok love you",
+          "Coming over soon",
+          "Did the package come?",
+          "Traffic is bad today"
+        ]
+      }
+    },
+    {
+      "name": "Quill house",
+      "messages": [],
+      "filler": {
+        "days": 28, "hours": 1.9,
+        "people": ["Marta Quill", "Jonah Quill", "Me"],
+        "lines": [
+          "Whose turn is it to cook?",
+          "The dishwasher is done",
+          "Out of milk again",
+          "Can someone let the cat in?",
+          "Home in twenty",
+          "Lights off downstairs please",
+          "Who took my charger?"
+        ]
+      }
+    },
+    {
+      "name": "Project Otter",
+      "messages": [
+        [4.4, "Dev Rao", "The offsite is in Denver, I land at DEN 2:15 on the 19th"],
+        [4.3, "Lucy Park", "I get into DEN at 4:40 the same day"]
+      ],
+      "filler": {
+        "days": 28, "hours": 0.9,
+        "people": ["Dev Rao", "Lucy Park", "Me", "Owen Tate"],
+        "lines": [
+          "Standup moved ten minutes",
+          "Who owns the deck?",
+          "Lunch?",
+          "Client is coming in today",
+          "Schedule is packed",
+          "Can we meet at two?",
+          "Sending the notes now",
+          "Is the room free?",
+          "Great work today",
+          "I'm stuck on a call",
+          "Class of its own, that demo",
+          "Doctor's orders: no more meetings",
+          "Flight prices are silly",
+          "Dinner with the client went long"
+        ]
+      }
+    },
+    {
+      "service": "whatsapp",
+      "name": "Cousins",
+      "messages": [
+        [11.0, "Nell Quill", "Reunion is at Willow Lake lodge this year, July 10"],
+        [10.9, "Arlo Quill", "I'll bring the kayaks"]
+      ],
+      "filler": {
+        "days": 28, "hours": 1.3,
+        "people": ["Nell Quill", "Arlo Quill", "Me", "June Quill"],
+        "lines": [
+          "Good morning!",
+          "Look at this photo of the garden",
+          "Did you eat?",
+          "Call me when you can",
+          "The game is on tonight",
+          "So proud of you",
+          "What a day at work",
+          "Weather is awful here",
+          "Miss you",
+          "Dinner was lovely",
+          "I'm at the store, need anything?",
+          "The neighbors are loud again",
+          "Where did you put the good scissors?",
+          "Ok love you",
+          "Coming over soon",
+          "Did the package come?",
+          "Traffic is bad today",
+          "Did anyone see the sunset tonight?",
+          "My flight home was so long",
+          "What time does everyone eat dinner on a school night?",
+          "The schedule for the pool is still open",
+          "I need a new dentist story, that last one was great",
+          "Coming home late today, save me a plate",
+          "Is anyone around today?",
+          "That place on the corner closed",
+          "Who has the address for the new place?",
+          "Traffic at the airport was awful",
+          "Practice makes perfect",
+          "Kids are finally asleep",
+          "Work was a lot today",
+          "Anyone want extra tomatoes?",
+          "Meeting ran long again",
+          "I'll be there in ten",
+          "Can someone bring chairs?",
+          "Same time next week?",
+          "That movie was terrible",
+          "Happy birthday week to everyone"
+        ]
+      }
+    },
+    {
+      "name": "Bright Smile Dentistry",
+      "messages": [
+        [7.0, "Bright Smile Dentistry", "Reminder: appointment for a crown on Wednesday, January 20 at 9:10 AM"]
+      ]
+    },
+    {
+      "name": "Tess Rowe",
+      "messages": [
+        [2.6, "Tess Rowe", "The ladder is behind our shed, code on the gate is 0852"],
+        [2.5, "Me", "Thank you!"]
+      ],
+      "filler": {
+        "days": 28, "hours": 5.0,
+        "people": ["Tess Rowe", "Me"],
+        "lines": [
+          "Good morning!",
+          "Look at this photo of the garden",
+          "Did you eat?",
+          "Call me when you can",
+          "The game is on tonight",
+          "So proud of you",
+          "What a day at work",
+          "Weather is awful here",
+          "Miss you",
+          "Dinner was lovely",
+          "I'm at the store, need anything?",
+          "The neighbors are loud again",
+          "Where did you put the good scissors?",
+          "Ok love you",
+          "Coming over soon",
+          "Did the package come?",
+          "Traffic is bad today"
+        ]
+      }
+    },
+    {
+      "name": "Hugo Strand",
+      "messages": [
+        [1.4, "Hugo Strand", "Found a mechanic: Pell Auto on Fifth, they quoted me $310 for brakes"],
+        [1.3, "Me", "That's reasonable"]
+      ],
+      "filler": {
+        "days": 28, "hours": 3.0,
+        "people": ["Hugo Strand", "Me"],
+        "lines": [
+          "Standup moved ten minutes",
+          "Who owns the deck?",
+          "Lunch?",
+          "Client is coming in today",
+          "Schedule is packed",
+          "Can we meet at two?",
+          "Sending the notes now",
+          "Is the room free?",
+          "Great work today",
+          "I'm stuck on a call",
+          "Class of its own, that demo",
+          "Doctor's orders: no more meetings",
+          "Flight prices are silly",
+          "Dinner with the client went long"
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {"question": "When do Jonah and Marta have their evening lessons?", "expect_all": ["wednesday", "saturday"], "expect_none": ["tuesday", "friday"]},
+    {"question": "When is the block party?", "expect_all": ["31"]},
+    {"question": "Where is the anniversary dinner?", "expect_all": ["lantern house"]},
+    {"question": "Is the piano tuner coming today?", "expect_any": ["no,", "no.", "not coming", "cancel"], "expect_none": ["yes"]},
+    {"question": "What days does Marta teach pottery?", "expect_all": ["monday", "thursday"]},
+    {"question": "What days does Jonah have climbing?", "expect_all": ["wednesday", "saturday"], "expect_none": ["tuesday"]},
+    {"question": "Did Marta or Jonah say when climbing is?", "expect_all": ["wednesday"]},
+    {"question": "When does Lucy land at DEN?", "expect_all": ["4:40", "19"]},
+    {"question": "Where is the family reunion?", "expect_all": ["willow lake"]},
+    {"question": "When is my dentist appointment?", "expect_all": ["20", "9:10"]},
+    {"question": "What's the gate code for the ladder?", "expect_all": ["0852"]},
+    {"question": "How much did the mechanic quote for brakes?", "expect_all": ["310"]},
+    {"question": "What is the wifi password at the lodge?", "expect_any": ["not found", "not mention", "don't mention", "do not say"]},
+    {"question": "When does my passport expire?", "expect_any": ["not found"]}
+  ]
+}

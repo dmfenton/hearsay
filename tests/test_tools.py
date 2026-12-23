@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+
+from hearsay import evaluate
 from hearsay.tools import LOOK_MESSAGES, TextTools
 
 
@@ -83,3 +86,47 @@ def test_directory_rows_stay_short(world):
     one_to_one = next(r for r in rows if " Omar " in f" {r} ")
     assert one_to_one.count("|") == 1  # just the name and the day
     assert all(len(r) < 120 for r in rows)
+
+
+def _more():
+    _, chats = evaluate.synthetic(evaluate.cases("more.json"))
+    return TextTools(chats)
+
+
+def test_opening_look_tells_two_people_with_one_first_name_apart():
+    opening = _more().opening_look("What time does Sam Keller\u2019s flight land?")
+    assert opening is not None
+    assert opening[0] == {"name": "Sam Keller", "about": "flight land"}
+    assert "3:20pm" in opening[1]
+
+
+def test_opening_look_prefers_the_chat_that_covers_the_topic():
+    opening = _more().opening_look("When is the next book club?")
+    assert opening is not None
+    assert opening[0]["name"] == "Book club"
+    assert "14 Alder Court" in opening[1]
+
+
+def test_look_takes_several_people():
+    result = _more().call("look", {"name": "Ana Silva, Ben Cho", "about": "dessert"})
+    assert result.startswith("Chat Ana Silva, Ben Cho")
+    result = _more().call("look", {"name": "Ines Duarte, Carl Lindqvist", "about": "host"})
+    assert result.startswith("Chat Book club")
+
+
+@pytest.mark.parametrize("name", evaluate.SETS)
+def test_opening_look_shows_the_answer(name):
+    """What the model must quote is in the excerpt code picks before its first call."""
+    _, chats = evaluate.synthetic(evaluate.cases(name))
+    for case in evaluate.cases(name)["cases"]:
+        opening = TextTools(chats).opening_look(case["question"])
+        shown = opening[1].casefold() if opening else ""
+        for term in case.get("expect_all", []):
+            assert term in shown, case["question"]
+
+
+def test_second_look_needs_half_of_the_topic():
+    _, chats = evaluate.synthetic(evaluate.cases("busy.json"))
+    tools = TextTools(chats)
+    assert tools.second_look("When does my passport expire?") == ""
+    assert "Lantern House" in tools.second_look("Where is the anniversary dinner?")

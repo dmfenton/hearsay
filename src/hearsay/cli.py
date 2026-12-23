@@ -37,13 +37,15 @@ def _parser() -> argparse.ArgumentParser:
         help="Serve on 127.0.0.1 only, for your own tunnel (Cloudflare Tunnel, ngrok)",
     )
     setup = commands.add_parser("setup", help="Download the model, allow access, connect your AI")
-    setup.add_argument("--model", help="An MLX model id to use instead of the automatic pick")
+    setup.add_argument(
+        "--model", help="A model id (MLX or LiteRT-LM) to use instead of the automatic pick"
+    )
     commands.add_parser("doctor", help="Show what is installed and working")
     commands.add_parser(
         "prepare", help="Read the fixed instructions once and save it (setup runs this)"
     )
     evaluate = commands.add_parser("eval", help="Score a model on the bundled synthetic chats")
-    evaluate.add_argument("--model", help="An MLX model id (default: the configured one)")
+    evaluate.add_argument("--model", help="A model id (default: the configured one)")
     evaluate.add_argument("--trace", action="store_true", help="Print each model reply")
     commands.add_parser("uninstall", help="Remove agents, files and MCP entries")
     return parser

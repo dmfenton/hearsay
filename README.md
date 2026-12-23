@@ -13,7 +13,7 @@
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-111?logo=apple">
   <img alt="Apple silicon" src="https://img.shields.io/badge/Apple%20silicon-M1%2B-6d4ce6">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-server-6d4ce6">
-  <img alt="Model" src="https://img.shields.io/badge/Gemma%204-on%20MLX-6d4ce6">
+  <img alt="Model" src="https://img.shields.io/badge/Gemma%204-on%20LiteRT--LM-6d4ce6">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-111">
 </p>
 
@@ -52,7 +52,7 @@ tool, `ask_texts`, and answers it on your Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.png">
-  <img alt="Answer time fell from 70 seconds to 18, with a model half the size" src="docs/images/speed-light.png">
+  <img alt="Answer time fell from 70 seconds to 11, with a third of the memory" src="docs/images/speed-light.png">
 </picture>
 
 <picture>
@@ -61,7 +61,7 @@ tool, `ask_texts`, and answers it on your Mac.
 </picture>
 
 The code for each: [read once](src/hearsay/model.py) · [look first](src/hearsay/tools.py) ·
-[keep the cache](src/hearsay/turns.py) · [stop at the call](src/hearsay/model.py) ·
+[keep the cache](src/hearsay/turns.py) · [stop at the call](src/hearsay/litert.py) ·
 [lean excerpt](src/hearsay/tools.py) · [ledger](src/hearsay/agent.py).
 
 **Nothing stays loaded.** Each question loads the model, answers, and gives the memory back. At
@@ -154,17 +154,25 @@ on your own domain pointing at `http://127.0.0.1:8765`. The same works for ngrok
 
 | Your Mac | Model | Download | Memory while answering | Bundled eval | Per eval case |
 | --- | --- | --- | --- | --- | --- |
-| 16 GB or more | Gemma 4 E4B, 4-bit QAT | 7.5 GB | about 7 GB | 7/7 | 4–8 s |
-| 8 GB | Gemma 4 E2B, 4-bit | 3.6 GB | about 3 GB | 6/7 | 1–4 s |
+| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | about 5 GB | 43/47 | 3–6 s |
+| 8 GB | Gemma 4 E2B, 4-bit, on Apple's [MLX](https://github.com/ml-explore/mlx-lm) | 3.6 GB | about 3 GB | 6/7* | 1–4 s |
 
-Between questions no model is loaded. We also tried Gemma 4 12B (7/7, but three times slower
-and 10 GB), Gemma 4 26B-A4B (14 GB), IBM Granite 4 Tiny, Liquid LFM2-8B-A1B and Phi-4-mini;
-the smaller ones slipped on plans that changed.
+<sub>*On the first seven questions; the rest were added later. LiteRT-LM also keeps about 2 GB of
+compiled files on disk, so only its first start is slow.</sub>
 
-`hearsay eval` scores a model on [made-up chats](src/hearsay/evals/cases.json) full of the traps
+It still slips on questions about two people at once, on who swapped what, and on dates given only
+as "the same day". For anything that matters, check the chat it names.
+
+Between questions no model is loaded. The same E4B on MLX answered as well, but took longer and 1
+to 2 GB more memory. On the Neural Engine, E2B used the least memory and got a lunch time wrong.
+We also tried Gemma 4 12B (three times slower and 10 GB), Gemma 4 26B-A4B (14 GB), IBM Granite 4
+Tiny, Liquid LFM2-8B-A1B and Phi-4-mini; the smaller ones slipped on plans that changed.
+
+`hearsay eval` scores a model on [made-up chats](src/hearsay/evals) full of the traps
 real plans have: a date that moved and then fell through, a time that changed, an errand someone
-else already ran, a cancelled practice in a group chat, and a question the texts don't answer.
-Swap in any MLX model with `hearsay setup --model <id>`.
+else already ran, a month of busy group chatter around one message that matters, and questions the
+texts don't answer. Swap in another model with `hearsay setup --model <id>`: any MLX model, or a
+`litert-community` one whose name ends in `-litert-lm`.
 
 ## Privacy
 

@@ -46,7 +46,9 @@ When you have read enough, finish with the answer tool:
 ledger: at most two short lines, each "proposal (who, date) -> what happened" (agreed by
 everyone, turned down, moved, no reply, called off).
 answer: one or two sentences. Work out a relative date ("next Saturday") from the day the
-message was sent, and give the weekday with the date. A date proposed and later turned down or
+message was sent, and give the weekday with the date.
+A plan in a line from "Me" is the owner's own, never the other person's.
+Give the time of day too when the texts have one. A date proposed and later turned down or
 left open is not the date: say the plan is not set, or was called off. If the texts do not say,
 answer "Not found in the texts." """
 
@@ -153,8 +155,25 @@ _NOT_FOUND = re.compile(
 )
 
 
+# "The texts do not mention Hana's shoe size", with nothing else to say.
+_TEXTS_SILENT = re.compile(
+    r"^the (texts?|messages?|chats?) (do|does)(n't| not) "
+    r"(mention|say|contain|include|have|show|provide|give|state|specify)\b[^.;]*\.?$",
+    re.IGNORECASE,
+)
+
+
 def _not_found(answer: str) -> str:
-    return NOT_FOUND if _NOT_FOUND.match(answer) else answer
+    if _NOT_FOUND.match(answer):
+        return NOT_FOUND
+    silent = _TEXTS_SILENT.match(answer.strip()) and ", but" not in answer
+    return NOT_FOUND if silent else answer
+
+
+_LOOK_AGAIN = (
+    "These other chats may have it. Answer from them if they do, else answer Not found in the "
+    "texts."
+)
 
 
 def _tool_turn(tools: TextTools, call: Call, seen: set[str]) -> list[dict[str, str]]:
@@ -198,6 +217,7 @@ def ask(model: ChatModel, chats: Sequence[Chat], question: str, *, now: datetime
     tools = TextTools(chats)
     seen: set[str] = set()
     messages = _opening(tools, question, now, seen)
+    sent_back = looked_again = False
     for step in range(1, MAX_STEPS + 1):
         if step == MAX_STEPS:
             messages.append({"role": "user", "content": "Last step: use the answer tool now."})
@@ -207,12 +227,23 @@ def ask(model: ChatModel, chats: Sequence[Chat], question: str, *, now: datetime
             messages += _tool_turn(tools, call, seen)
             continue
         answer = _not_found(_final(f"Answer: {call[1].get('answer', '')}" if call else reply))
+        missing = "Not found" in answer
         messages.append({"role": "assistant", "content": reply})
-        # An answer from no texts is a guess: ask for a read first.
-        if not tools.opened and step < MAX_STEPS and "Not found" not in answer:
-            messages.append({"role": "user", "content": "Read the relevant chat first."})
-            continue
-        status: Status = "not_found" if "Not found" in answer else "answered"
+        # Before "not found" stands, code shows the next best chats once.
+        if missing and not looked_again and step < MAX_STEPS:
+            looked_again = True
+            more = tools.second_look(question)
+            if more:
+                messages.append({"role": "user", "content": f"{_LOOK_AGAIN}\n{more}"})
+                continue
+        # An answer from no texts is a guess: ask for a read first, once.
+        if not tools.opened and not missing:
+            if not sent_back and step < MAX_STEPS:
+                sent_back = True
+                messages.append({"role": "user", "content": "Read the relevant chat first."})
+                continue
+            answer, missing = NOT_FOUND, True
+        status: Status = "not_found" if missing else "answered"
         return Answer(status, answer, tuple(tools.opened.values()), step)
     opened = tuple(tools.opened.values())
     return Answer("no_answer", "No answer within the step budget.", opened, MAX_STEPS)

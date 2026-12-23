@@ -1,6 +1,6 @@
 """The MCP server: one tool, `ask_texts`. Your AI sends a question and gets back a short answer.
 
-The answer comes from a separate `hearsay ask` process, so the model's memory (about 15 GB) is
+The answer comes from a separate `hearsay ask` process, so the model's memory (several GB) is
 given back the moment each answer is written instead of sitting in your MCP client all day.
 """
 

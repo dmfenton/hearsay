@@ -1,0 +1,126 @@
+{
+  "_about": "A second synthetic set, to tell close models apart. Every person, place and message here is made up. Times are days before `now` (Sunday January 10, 2027).",
+  "now": "2027-01-10T15:00:00+00:00",
+  "chats": [
+    {
+      "name": "Hana Okafor",
+      "messages": [
+        [3.0, "Hana Okafor", "Dinner Thursday at 7 at Lucia's?"],
+        [2.9, "Me", "Yes! Been too long"],
+        [2.0, "Hana Okafor", "Lucia's is full. I booked Blue Fig instead, same time"],
+        [1.9, "Me", "Never been, sounds good"],
+        [1.0, "Hana Okafor", "Blue Fig moved us to 7:45, hope that's ok"],
+        [0.9, "Me", "That's fine"]
+      ]
+    },
+    {
+      "name": "Ravi Menon",
+      "messages": [
+        [4.0, "Ravi Menon", "Tennis Tuesday at 6?"],
+        [3.9, "Me", "Yes, I'll book the court"],
+        [2.0, "Ravi Menon", "Have to cancel tennis, my shoulder is sore"],
+        [1.9, "Me", "No problem, feel better"],
+        [0.5, "Ravi Menon", "Shoulder is fine again! Tennis back on for Tuesday, but 6:30"],
+        [0.4, "Me", "Great, see you there"]
+      ]
+    },
+    {
+      "name": "Sam Keller",
+      "messages": [
+        [3.0, "Sam Keller", "My flight lands Friday at 3:20pm. Can you pick me up?"],
+        [2.9, "Me", "Of course"]
+      ]
+    },
+    {
+      "name": "Sam Ortiz",
+      "messages": [
+        [2.0, "Sam Ortiz", "My flight gets in Friday at 9am, I'll take a cab"],
+        [1.9, "Me", "Ok, text me when you land"]
+      ]
+    },
+    {
+      "service": "whatsapp",
+      "name": "Book club",
+      "messages": [
+        [8.0, "Ines Duarte", "Next book club is Jan 20 at my place. We're reading The Salt Road"],
+        [5.0, "Carl Lindqvist", "Could we swap to the 27th?"],
+        [4.8, "Ines Duarte", "The 27th works, still at mine"],
+        [4.7, "Me", "Works for me"],
+        [2.0, "Carl Lindqvist", "Wait, it's my turn to host. Come to 14 Alder Court"],
+        [1.9, "Ines Duarte", "Even better, Carl's it is"]
+      ]
+    },
+    {
+      "name": "Dana Frost",
+      "messages": [
+        [5.0, "Dana Frost", "You owe me $48 for the concert tickets"],
+        [4.9, "Me", "Sending it now"],
+        [4.8, "Dana Frost", "Got it, thanks!"]
+      ]
+    },
+    {
+      "name": "Pete Marlow",
+      "messages": [
+        [3.0, "Pete Marlow", "Fishing trip the weekend of the 23rd? I need to tell the boat guy by Friday"]
+      ]
+    },
+    {
+      "name": "Kit the plumber",
+      "messages": [
+        [2.0, "Kit the plumber", "I can come Monday between 10 and 12 for the sink"],
+        [1.9, "Me", "Monday is bad for me. Wednesday?"],
+        [1.8, "Kit the plumber", "Wednesday 2 to 4 works"],
+        [1.7, "Me", "Perfect"]
+      ]
+    },
+    {
+      "name": "Mara Voss",
+      "messages": [
+        [1.5, "Mara Voss", "For the cabin: door code is 4471, park in spot 12"],
+        [0.6, "Mara Voss", "Sorry, the door code changed today, it's 4417 now"],
+        [0.5, "Me", "Thanks!"]
+      ]
+    },
+    {
+      "name": "Ana Silva, Ben Cho",
+      "messages": [
+        [4.0, "Ana Silva", "Potluck next Saturday! I'll make a salad"],
+        [3.9, "Ben Cho", "I'll bring dessert"],
+        [3.8, "Me", "I'll get the drinks"],
+        [1.2, "Ben Cho", "Can we trade? I'll do the drinks, you do dessert"],
+        [1.1, "Me", "Deal"]
+      ]
+    },
+    {
+      "name": "Yuki Tan",
+      "messages": [
+        [2.0, "Yuki Tan", "The recital is on the 17th at 4, doors open 3:30"],
+        [1.9, "Me", "I'll be there"]
+      ]
+    },
+    {
+      "name": "Cedar Lane Vet",
+      "messages": [
+        [1.2, "Cedar Lane Vet", "Biscuit's checkup is Tuesday Jan 12 at 8:40 AM. Reply C to confirm"],
+        [1.1, "Me", "C"],
+        [1.0, "Cedar Lane Vet", "Confirmed"]
+      ]
+    }
+  ],
+  "cases": [
+    {"question": "Where and what time is dinner with Hana on Thursday?", "expect_all": ["blue fig", "7:45"]},
+    {"question": "Is tennis with Ravi still on?", "expect_all": ["6:30"], "expect_any": ["yes", "still on", "back on", "is on", "tuesday"]},
+    {"question": "What time does Sam Keller's flight land?", "expect_all": ["3:20"], "expect_none": ["9am", "9 am", "9:00"]},
+    {"question": "When is the next book club?", "expect_all": ["27"], "expect_none": ["scheduled for january 20", "is january 20", "on january 20"]},
+    {"question": "Where is the next book club?", "expect_all": ["alder"]},
+    {"question": "What are we reading for book club?", "expect_all": ["salt road"]},
+    {"question": "Do I still owe Dana for the concert tickets?", "expect_any": ["no,", "no.", "paid", "sent", "already", "received", "do not owe", "don't owe"], "expect_none": ["yes"]},
+    {"question": "Did I agree to go fishing with Pete?", "expect_any": ["no,", "no.", "not ", "haven't", "hasn't", "didn't", "no reply", "no record"], "expect_none": ["yes"]},
+    {"question": "When is Kit the plumber coming?", "expect_all": ["wednesday", "2"], "expect_none": ["10 and 12", "10 to 12"]},
+    {"question": "What's the door code for Mara's cabin?", "expect_all": ["4417"]},
+    {"question": "What am I bringing to the potluck?", "expect_all": ["dessert"]},
+    {"question": "When does Yuki's recital start?", "expect_all": ["17", "4"], "expect_none": ["starts at 3:30"]},
+    {"question": "When is Biscuit's vet checkup?", "expect_all": ["8:40", "12"]},
+    {"question": "What is Hana's shoe size?", "expect_any": ["not found", "not mention", "don't mention"]}
+  ]
+}

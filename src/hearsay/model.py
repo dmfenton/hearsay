@@ -1,4 +1,5 @@
-"""The local model, through Apple's MLX. Weights are downloaded once and read offline."""
+"""Which local model to use, and the ones that run on Apple's MLX (`litert.py` has the rest).
+Weights are downloaded once and read offline."""
 
 from __future__ import annotations
 
@@ -28,17 +29,20 @@ class Choice:
 
 
 # The smallest models that pass the bundled eval, picked for memory while answering (between
-# questions none is loaded). Gemma 4 E4B (QAT, 4-bit) scores 7/7 at about 7 GB, three times
-# faster than the 12B (also 7/7, about 10 GB, `hearsay setup --model`). On Macs with less than
-# 16 GB, Gemma 4 E2B (about 3 GB) scores 6/7: it can lead with a superseded date in a long
+# questions none is loaded). Gemma 4 E4B made 2 mistakes in 33 questions on LiteRT-LM and 3 on
+# MLX, where it also took a third longer and 1 to 2 GB more. The 12B is three times slower. On
+# Macs with less than 16 GB, Gemma 4 E2B (about 3 GB) can lead with a superseded date in a long
 # back-and-forth. The 26B mixture of experts needs 14 GB and swapped a busy 24 GB Mac.
 MODELS = (
-    Choice("mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit", "Gemma 4 E4B (4-bit QAT)", 7.5, 16),
+    Choice("litert-community/gemma-4-E4B-it-litert-lm", "Gemma 4 E4B (LiteRT-LM)", 3.5, 16),
     Choice("mlx-community/gemma-4-e2b-it-4bit", "Gemma 4 E2B (4-bit)", 3.6, 8),
 )
+# What setup picked by itself before 1.1.0; a Mac that still has it moves to the new pick.
+RETIRED_PICKS = ("mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit",)
 DEFAULT_MODEL = MODELS[0].id
 # Tokens per prefill pass (mlx_lm generate_step's default).
 PREFILL_STEP = 2048
+_LITERT = "-litert-lm"
 
 
 def choose(memory_gb: float) -> Choice:
@@ -107,6 +111,9 @@ class MlxModel:
         # The start of every system prompt that never changes: read once, kept on disk.
         self._prefix = prefix
         self._model_id = model_id
+
+    def close(self) -> None:
+        """Nothing to release: MLX frees the model with the process."""
 
     def _head(self, rendered: str) -> str | None:
         """The rendered prompt up to the end of the fixed prefix, or None without one."""
@@ -210,16 +217,31 @@ class MlxModel:
         return visible_reply(text)
 
 
+def is_litert(model_id: str) -> bool:
+    """Google publishes its LiteRT-LM weights in repositories named <model>-litert-lm."""
+    return model_id.endswith(_LITERT)
+
+
+def weights_file(model_id: str) -> str:
+    """The desktop GPU file; the same repository also holds phone, web and NPU builds."""
+    return model_id.rsplit("/", 1)[-1].removesuffix(_LITERT) + ".litertlm"
+
+
 def download(model_id: str) -> Path:
     """The one network step: the public model weights. Never a question or a message."""
     hub: Any = importlib.import_module("huggingface_hub")
+    if is_litert(model_id):
+        return Path(hub.hf_hub_download(model_id, weights_file(model_id)))
     return Path(hub.snapshot_download(model_id))
 
 
 def downloaded(model_id: str) -> bool:
     hub: Any = importlib.import_module("huggingface_hub")
     try:
-        hub.snapshot_download(model_id, local_files_only=True)
+        if is_litert(model_id):
+            hub.hf_hub_download(model_id, weights_file(model_id), local_files_only=True)
+        else:
+            hub.snapshot_download(model_id, local_files_only=True)
     except Exception:
         return False
     return True

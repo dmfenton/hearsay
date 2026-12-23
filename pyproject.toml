@@ -1,13 +1,13 @@
 [project]
 name = "hearsay"
-version = "1.0.1"
+version = "1.1.0"
 description = "Ask your AI about your texts. A local model reads them; only the answer leaves your Mac."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [{ name = "Daniel Fenton" }]
-keywords = ["mcp", "imessage", "whatsapp", "mlx", "gemma", "privacy", "local-llm", "tailscale"]
+keywords = ["mcp", "imessage", "whatsapp", "litert", "mlx", "gemma", "privacy", "local-llm", "tailscale"]
 classifiers = [
   "Operating System :: MacOS",
   "Programming Language :: Python :: 3",
@@ -16,6 +16,7 @@ classifiers = [
 dependencies = [
   "mcp>=2.3,<3",
   "mlx-lm>=0.32.2; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "litert-lm-api>=0.21.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "huggingface-hub>=0.30",
 ]
 
@@ -49,7 +50,7 @@ mypy_path = "src"
 packages = ["hearsay"]
 
 [[tool.mypy.overrides]]
-module = ["mlx_lm.*", "mlx.*", "huggingface_hub.*"]
+module = ["mlx_lm.*", "mlx.*", "huggingface_hub.*", "litert_lm.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
