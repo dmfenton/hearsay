@@ -52,7 +52,7 @@ tool, `ask_texts`, and answers it on your Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.png">
-  <img alt="Answer time fell from 70 seconds to 10, with a third of the memory" src="docs/images/speed-light.png">
+  <img alt="Answer time fell from 70 seconds to 11, with a third of the memory" src="docs/images/speed-light.png">
 </picture>
 
 <picture>
