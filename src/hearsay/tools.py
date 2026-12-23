@@ -278,7 +278,7 @@ class TextTools:
         return list(range(max(0, len(chat.messages) - limit), len(chat.messages)))
 
     def _scheduled(self, chat: Chat, who: str, limit: int) -> list[int]:
-        """For "when" with no mention of the topic: the messages that give days or hours, first
+        """For "when" with no real mention of the topic: the messages that give days or hours, first
         those of the people asked about, then the newest ones."""
         asked = words(who)
         dated = [i for i, m in enumerate(chat.messages) if _WHEN.search(m.text)]
@@ -292,8 +292,12 @@ class TextTools:
         scores = self._rank.own(chat, topic, who)
         best = max(scores, default=0.0)
         end = len(chat.messages)
+        # Without the boost for who wrote it, which would make a word in passing a mention.
+        plain = max(self._rank.own(chat, topic), default=0.0)
+        if self.asks_when and plain < self._rank.whole(topic) / 2:
+            return self._scheduled(chat, who, limit)
         if best <= 0:
-            return self._scheduled(chat, who, limit) if self.asks_when else self._tail(chat, limit)
+            return self._tail(chat, limit)
         # A word or two in passing is no mention when another message says much more.
         mentions = [i for i, score in enumerate(scores) if score >= best / 2]
         first = max(0, mentions[0] - LOOK_BEFORE)

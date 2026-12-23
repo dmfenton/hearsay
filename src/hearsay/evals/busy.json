@@ -71,7 +71,8 @@
       "name": "Jonah Quill",
       "messages": [
         [5.2, "Me", "I have swim on Tuesdays and Fridays at 7"],
-        [5.1, "Jonah Quill", "Mine is climbing, Wednesdays and Saturdays at 5"]
+        [5.1, "Jonah Quill", "Mine is climbing, Wednesdays and Saturdays at 5"],
+        [0.3, "Jonah Quill", "Lazy evening here, you?"]
       ],
       "filler": {
         "days": 28, "hours": 1.7,
@@ -257,7 +258,7 @@
     }
   ],
   "cases": [
-    {"question": "When do Jonah and Marta have lessons?", "expect_all": ["wednesday", "saturday"]},
+    {"question": "When do Jonah and Marta have their evening lessons?", "expect_all": ["wednesday", "saturday"], "expect_none": ["tuesday", "friday"]},
     {"question": "When is the block party?", "expect_all": ["31"]},
     {"question": "Where is the anniversary dinner?", "expect_all": ["lantern house"]},
     {"question": "Is the piano tuner coming today?", "expect_any": ["no,", "no.", "not coming", "cancel"], "expect_none": ["yes"]},
