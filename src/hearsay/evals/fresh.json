@@ -5,8 +5,8 @@
     {
       "name": "Emma Lund",
       "messages": [
-        [4.0, "Emma Lund", "My train gets in Thursday at 5:10pm"],
-        [3.9, "Me", "I'll meet you at the station"],
+        [2.0, "Emma Lund", "My train gets in Thursday at 5:10pm"],
+        [1.9, "Me", "I'll meet you at the station"],
         [1.0, "Emma Lund", "Switched to a later train, now 6:25pm Thursday"],
         [0.9, "Me", "Got it"]
       ]

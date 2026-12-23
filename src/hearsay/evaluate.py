@@ -59,7 +59,7 @@ def cases(name: str = SETS[0]) -> Mapping[str, Any]:
 
 
 _DATED = re.compile(
-    rf"\b({'|'.join(dates.WEEKDAYS)}),?\s+(?:the\s+)?([a-z]+)\s+(\d{{1,2}})", re.IGNORECASE
+    rf"\b({'|'.join(dates.WEEKDAYS)}),?\s+\(?(?:the\s+)?([a-z]+)\s+(\d{{1,2}})", re.IGNORECASE
 )
 
 

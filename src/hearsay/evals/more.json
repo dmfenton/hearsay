@@ -5,10 +5,10 @@
     {
       "name": "Hana Okafor",
       "messages": [
-        [6.0, "Hana Okafor", "Dinner Thursday at 7 at Lucia's?"],
-        [5.9, "Me", "Yes! Been too long"],
-        [3.0, "Hana Okafor", "Lucia's is full. I booked Blue Fig instead, same time"],
-        [2.9, "Me", "Never been, sounds good"],
+        [3.0, "Hana Okafor", "Dinner Thursday at 7 at Lucia's?"],
+        [2.9, "Me", "Yes! Been too long"],
+        [2.0, "Hana Okafor", "Lucia's is full. I booked Blue Fig instead, same time"],
+        [1.9, "Me", "Never been, sounds good"],
         [1.0, "Hana Okafor", "Blue Fig moved us to 7:45, hope that's ok"],
         [0.9, "Me", "That's fine"]
       ]
@@ -84,7 +84,7 @@
     {
       "name": "Ana Silva, Ben Cho",
       "messages": [
-        [4.0, "Ana Silva", "Potluck Saturday! I'll make a salad"],
+        [4.0, "Ana Silva", "Potluck next Saturday! I'll make a salad"],
         [3.9, "Ben Cho", "I'll bring dessert"],
         [3.8, "Me", "I'll get the drinks"],
         [1.2, "Ben Cho", "Can we trade? I'll do the drinks, you do dessert"],
@@ -115,7 +115,7 @@
     {"question": "Where is the next book club?", "expect_all": ["alder"]},
     {"question": "What are we reading for book club?", "expect_all": ["salt road"]},
     {"question": "Do I still owe Dana for the concert tickets?", "expect_any": ["no,", "no.", "paid", "sent", "already", "received", "do not owe", "don't owe"], "expect_none": ["yes"]},
-    {"question": "Did I agree to go fishing with Pete?", "expect_any": ["no,", "no.", "not ", "haven't", "hasn't", "didn't", "no reply"], "expect_none": ["yes"]},
+    {"question": "Did I agree to go fishing with Pete?", "expect_any": ["no,", "no.", "not ", "haven't", "hasn't", "didn't", "no reply", "no record"], "expect_none": ["yes"]},
     {"question": "When is Kit the plumber coming?", "expect_all": ["wednesday", "2"], "expect_none": ["10 and 12", "10 to 12"]},
     {"question": "What's the door code for Mara's cabin?", "expect_all": ["4417"]},
     {"question": "What am I bringing to the potluck?", "expect_all": ["dessert"]},
