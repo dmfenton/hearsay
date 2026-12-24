@@ -13,6 +13,8 @@ import importlib
 import os
 import time
 from collections.abc import Mapping, Sequence
+from functools import cache
+from importlib import resources
 from pathlib import Path
 from typing import Any, Protocol
 from zipfile import BadZipFile
@@ -21,7 +23,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hearsay.answer import TEXT_CHARS
-from hearsay.feed import Chat
+from hearsay.feed import Chat, Message
 from hearsay.model import MEANING_MODEL, ModelUnavailable, weights_file
 from hearsay.rank import AGE_DISCOUNT, Ranker
 
@@ -89,6 +91,27 @@ def passages(chat: Chat) -> list[str]:
     ]
 
 
+def alone(message: Message) -> str:
+    """What is embedded to tell whether a message settles or changes a plan."""
+    return PASSAGE.format("none", " ".join(message.text.split())[:TEXT_CHARS])
+
+
+@cache
+def _plan_weights() -> NDArray[np.float32]:
+    with resources.files("hearsay").joinpath("plans.npy").open("rb") as file:
+        weights: NDArray[np.float32] = np.load(file, allow_pickle=False)
+    return weights
+
+
+def plan_chance(vector: Sequence[float]) -> float:
+    """0 to 1: how much a message sounds like it settles or changes a plan ("can we make it an
+    hour later"), not small talk. The weights come from scripts/train-plans.py."""
+    weights = _plan_weights()
+    return float(
+        1 / (1 + np.exp(-(np.asarray(vector, dtype=np.float32) @ weights[:-1] + weights[-1])))
+    )
+
+
 def _key(passage: str) -> bytes:
     return hashlib.sha256(f"{MEANING_MODEL} {SIZE}\n{passage}".encode()).digest()
 
@@ -99,10 +122,15 @@ class Index:
     def __init__(self, path: Path) -> None:
         self._path = path
         self._rows: dict[bytes, Vectors] = {}
+        # How much each message by itself sounds like a plan.
+        self._plans: dict[bytes, float] = {}
         try:
             with np.load(path, allow_pickle=False) as saved:
                 keys, vectors = saved["keys"], saved["vectors"].astype(np.float32)
                 self._rows = {bytes(k): v for k, v in zip(keys, vectors, strict=True)}
+                if "plan_keys" in saved:  # an index from before 1.3 has none yet
+                    chances = zip(saved["plan_keys"], saved["plans"], strict=True)
+                    self._plans = {bytes(k): float(p) for k, p in chances}
         except (
             OSError,
             ValueError,
@@ -117,20 +145,29 @@ class Index:
         how many are left; the next question goes on with them. One the model refuses is found by
         its words alone."""
         rows = [
-            (m.at, text)
+            (m.at, text, alone(m))
             for chat in chats
             for m, text in zip(chat.messages, passages(chat), strict=True)
         ]
         rows.sort(key=lambda row: row[0], reverse=True)
-        missing = {key: text for _, text in rows if (key := _key(text)) not in self._rows}
+        missing: dict[bytes, tuple[str, bool]] = {}
+        for _, text, single in rows:
+            if (key := _key(text)) not in self._rows:
+                missing[key] = (text, False)
+            if (key := _key(single)) not in self._plans:
+                missing[key] = (single, True)
         left = len(missing)
         ends = time.monotonic() + seconds
-        for key, text in missing.items():
+        for key, (text, plan) in missing.items():
             if time.monotonic() >= ends:
                 break
             left -= 1
             vector = embedder.embed(text)
-            if vector is not None:
+            if vector is None:
+                continue
+            if plan:
+                self._plans[key] = plan_chance(vector)
+            else:
                 self._rows[key] = np.asarray(vector, dtype=np.float32)
         return left
 
@@ -138,6 +175,8 @@ class Index:
         """Forget every message that is not in these chats."""
         current = {_key(text) for chat in chats for text in passages(chat)}
         self._rows = {key: row for key, row in self._rows.items() if key in current}
+        singles = {_key(alone(m)) for chat in chats for m in chat.messages}
+        self._plans = {key: chance for key, chance in self._plans.items() if key in singles}
 
     def save(self) -> None:
         if not self._rows:
@@ -150,6 +189,8 @@ class Index:
                 f,
                 keys=np.frombuffer(b"".join(self._rows), dtype=np.uint8).reshape(-1, 32),
                 vectors=np.stack(list(self._rows.values())).astype(np.float16),
+                plan_keys=np.frombuffer(b"".join(self._plans), dtype=np.uint8).reshape(-1, 32),
+                plans=np.array(list(self._plans.values()), dtype=np.float32),
             )
         partial.replace(self._path)
 
@@ -179,18 +220,30 @@ class Index:
         query = embedder.embed(QUERY.format(question))
         if query is None:
             return Ranker(chats)
-        return MeaningRanker(chats, self.standouts(query, chats))
+        return MeaningRanker(chats, self.standouts(query, chats), self.plans(chats))
+
+    def plans(self, chats: Sequence[Chat]) -> dict[str, list[float]]:
+        """How much each message sounds like a plan; 0 for one not embedded yet."""
+        return {c.id: [self._plans.get(_key(alone(m)), 0.0) for m in c.messages] for c in chats}
 
 
 class MeaningRanker(Ranker):
     """Scores by words as before (1 is every topic word), plus what stands out by meaning."""
 
     def __init__(
-        self, chats: Sequence[Chat], meaning: Mapping[str, Sequence[float]], weight: float = WEIGHT
+        self,
+        chats: Sequence[Chat],
+        meaning: Mapping[str, Sequence[float]],
+        plans: Mapping[str, Sequence[float]] | None = None,
+        weight: float = WEIGHT,
     ) -> None:
         super().__init__(chats)
         self._meaning = meaning
+        self._plans = plans or {}
         self._share = weight
+
+    def plans(self, chat: Chat) -> Sequence[float]:
+        return self._plans.get(chat.id, ())
 
     def whole(self, topic: frozenset[str]) -> float:
         return 1.0

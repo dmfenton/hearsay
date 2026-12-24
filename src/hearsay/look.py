@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import timedelta
 from itertools import islice
 
 from hearsay.catalog import named, words
 from hearsay.dates import WEEKDAYS
 from hearsay.feed import Chat, participants
-from hearsay.rank import ASKING, Ranker, stems, topic_words
+from hearsay.rank import AGE_DISCOUNT, ASKING, Ranker, stems, topic_words
 
 # A look opens at most this many chats, best match first.
 LOOK_CHATS = 2
@@ -28,8 +29,21 @@ LOOK_AFTER = 2
 # With several people named, at most this many chats and messages (a group and two people).
 PEOPLE_CHATS = 3
 PEOPLE_MESSAGES = 36
+# The best few messages of this many more chats are shown too, when a question names nobody: asked
+# in other words than the texts use, the right chat is often only third or fourth.
+PEEKS = 4
+PEEK_MESSAGES = 4
+# A chat this far below the best one is no peek.
+PEEK_FLOOR = 0.3
+# Messages this close together are one burst of conversation, up to a number of them.
+BURST_GAP = timedelta(minutes=20)
+BURST_MESSAGES = 8
+# In a chat too long to show whole, the newest messages always kept.
+BUSY_NEWEST = 4
+# How much a match with the question counts beside sounding like a plan.
+BUSY_TOPIC = 0.5
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
-_WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d)?\s?[ap]m\b", re.IGNORECASE)
+_WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
 
 
@@ -45,6 +59,8 @@ class Look:
         self._chats = chats
         self._rank = ranker or Ranker(chats)
         self.opened: dict[str, Chat] = {}
+        # The last look showed only a few messages of these, so a second look may still open them.
+        self.peeked: list[Chat] = []
         # The chats and message indexes the last look showed.
         self.shown: list[tuple[Chat, list[int]]] = []
         # The question asks for a day or an hour.
@@ -61,9 +77,118 @@ class Look:
         spoken = words(" ".join(names))
         topic = stems(" ".join(w for w in topic_words(question) if w not in spoken))
         if names:
-            return self._people(names, topic)
+            found = self._people(names, topic)
+            self._told_by_others(names, topic)
+            self._follow(question, topic)
+            return found or bool(self.shown)
         ranked = self._rank.best(topic, self._chats)
-        return bool(ranked) and self._show(_close(ranked), topic)
+        if not ranked:
+            return False
+        chosen = _close(ranked)
+        self._show(chosen, topic)
+        self._peek([s for s in ranked if s[1] not in chosen], topic, ranked[0][0])
+        self._follow(question, topic)
+        return True
+
+    def _add_peek(self, chat: Chat, rows: Sequence[int]) -> None:
+        self.peeked.append(chat)
+        self.shown.append((chat, list(rows)))
+
+    def _seen(self) -> set[str]:
+        return {c.id for c, _ in self.shown}
+
+    def _told_by_others(self, names: Sequence[str], topic: frozenset[str]) -> None:
+        """What someone else wrote about the people asked about: "Petra says dinner is at 5 now"."""
+        asked = stems(" ".join(names))
+        seen = self._seen()
+        told = [
+            (score, message.at, index, chat)
+            for chat in self._chats
+            if chat.id not in seen and topic
+            for index, (score, message) in enumerate(
+                zip(self._rank.own(chat, topic), chat.messages, strict=True)
+            )
+            if asked & stems(message.text) and score >= self._rank.whole(topic) / 2
+        ]
+        for _, _, index, chat in sorted(told, key=lambda t: t[:2], reverse=True)[:1]:
+            self._add_peek(chat, self._around(chat, index))
+
+    def _follow(self, question: str, topic: frozenset[str]) -> None:
+        """When the best message names someone the question doesn't ("we found an electrician,
+        Desmond"), the answer may be in that person's own chat."""
+        best = self._best_shown(topic)
+        sources = self._naming(question) or ([best] if best else [])
+        # Two people can share a nickname: the one whose own chat is about the topic is meant.
+        found = [
+            (self._rank.chat(theirs, topic), chat.messages[index].at, chat, index, theirs, name)
+            for chat, index in sources
+            for theirs, name in self._people_in(chat.messages[index].text, question)
+        ]
+        if not found:
+            return
+        _, _, chat, index, theirs, name = max(found, key=lambda f: f[:2])
+        if not any(c.id == chat.id and index in rows for c, rows in self.shown):
+            self._add_peek(chat, self._around(chat, index))
+        if theirs.id not in self._seen():
+            self._add_peek(theirs, self._few(theirs, topic, name))
+
+    def _people_in(self, text: str, question: str) -> list[tuple[Chat, str]]:
+        """The first person a message names and the question doesn't, with their closest chat."""
+        for name in _CAPITALIZED.findall(text):
+            if name not in question and self._names_someone(name):
+                return [(min(named(self._chats, name), key=lambda c: len(participants(c))), name)]
+        return []
+
+    def _few(self, chat: Chat, topic: frozenset[str], who: str) -> Sequence[int]:
+        """The best messages of someone the question doesn't name, or when that is about nothing in
+        their chat, the ones that give days and hours."""
+        scores = self._rank.own(chat, topic)
+        top = max(range(len(scores)), key=lambda i: (scores[i], i))
+        if scores[top] >= self._rank.whole(topic) / 2:
+            return self._around(chat, top)
+        return self._scheduled(chat, who, PEEK_MESSAGES)
+
+    def _naming(self, question: str) -> list[tuple[Chat, int]]:
+        """The messages with a name from the question that is nobody's in the chats, such as
+        a nickname: "everyone calls Elin Sparky"."""
+        others = question.split()[1:]
+        unknown = {
+            word.casefold()
+            for word in _CAPITALIZED.findall(" ".join(others))
+            if word.casefold() not in ASKING and not self._names_someone(word)
+        }
+        if not unknown:
+            return []
+        return [
+            (chat, index)
+            for chat in self._chats
+            for index, message in enumerate(chat.messages)
+            if unknown & words(message.text)
+        ]
+
+    def _best_shown(self, topic: frozenset[str]) -> tuple[Chat, int] | None:
+        scored = [
+            (scores[index], chat, index)
+            for chat, rows in self.shown
+            for scores in [self._rank.own(chat, topic)]
+            for index in rows
+        ]
+        top = max(scored, key=lambda s: (s[0], s[1].messages[s[2]].at), default=None)
+        return (top[1], top[2]) if top and topic and top[0] > 0 else None
+
+    def _peek(self, rest: Sequence[tuple[float, Chat]], topic: frozenset[str], top: float) -> None:
+        """Add the best messages of the next chats to what is shown."""
+        for score, chat in rest[:PEEKS]:
+            if score < PEEK_FLOOR * top:
+                return
+            scores = self._rank.own(chat, topic)
+            best = max(range(len(scores)), key=lambda i: (scores[i], i))
+            self._add_peek(chat, self._around(chat, best))
+
+    @staticmethod
+    def _around(chat: Chat, index: int) -> range:
+        first = max(0, index - LOOK_BEFORE)
+        return range(first, min(len(chat.messages), first + PEEK_MESSAGES))
 
     def second(self, question: str) -> bool:
         """Show chats not opened yet that match at least half of the question's topic."""
@@ -133,6 +258,7 @@ class Look:
     ) -> bool:
         """Excerpts of these chats, sharing one message limit."""
         self.opened |= {c.id: c for c in chats}
+        self.peeked = []
         self.shown = [(c, self._excerpt(c, topic, who, limit // len(chats))) for c in chats]
         return True
 
@@ -155,6 +281,9 @@ class Look:
         scores = self._rank.own(chat, topic, who)
         best = max(scores, default=0.0)
         end = len(chat.messages)
+        plans = self._rank.plans(chat)
+        if limit < end and best > 0 and any(plans):
+            return self._bursts(chat, scores, plans, limit)
         # Without the boost for who wrote it, which would make a word in passing a mention.
         plain = max(self._rank.own(chat, topic), default=0.0)
         if self._asks_when and plain < self._rank.whole(topic) / 2:
@@ -165,7 +294,8 @@ class Look:
         mentions = [i for i, score in enumerate(scores) if score >= best / 2]
         first = max(0, mentions[0] - LOOK_BEFORE)
         if end - first <= limit:
-            return list(range(first, end))
+            # What came earlier in a short stretch: "same place" and "I'll do yours" refer back.
+            return self._tail(chat, limit)
         kept = set(range(end - LOOK_NEWEST, end))
         # The best mention, the first, then the newest: a plan's start and where it went.
         top = max(mentions, key=lambda i: (scores[i], i))
@@ -176,4 +306,34 @@ class Look:
         rest = (i for i in range(end - 1, -1, -1) if i not in kept)
         while len(kept) < limit:
             kept.add(next(rest))
+        return sorted(kept)
+
+    @staticmethod
+    def _bursts(
+        chat: Chat, scores: Sequence[float], plans: Sequence[float], limit: int
+    ) -> list[int]:
+        """Whole bursts of a long chat: the best match, then those that sound most like a plan. What
+        changes one often doesn't name it ("ugh stuck at work, can we make it an hour later")."""
+        messages, best = chat.messages, max(scores)
+        bursts: list[list[int]] = []
+        for i, message in enumerate(messages):
+            near = i > 0 and message.at - messages[i - 1].at < BURST_GAP
+            if near and len(bursts[-1]) < BURST_MESSAGES:
+                bursts[-1].append(i)
+            else:
+                bursts.append([i])
+        top = max(range(len(scores)), key=lambda i: (scores[i], i))
+
+        def worth(burst: list[int]) -> tuple[bool, float]:
+            topic = max(scores[i] for i in burst) / best
+            # A question, its answer and one more; divided so that a sure pair counts as about 1.
+            plan = sum(sorted((plans[i] for i in burst), reverse=True)[:3]) / 1.6
+            days = (messages[-1].at - messages[burst[-1]].at).total_seconds() / 86_400
+            fresh = 1 - AGE_DISCOUNT * min(days / 30, 1)
+            return top in burst, (BUSY_TOPIC * topic + plan) * fresh
+
+        kept = set(range(len(messages) - BUSY_NEWEST, len(messages)))
+        for burst in sorted(bursts, key=worth, reverse=True):
+            if len(kept | set(burst)) <= limit:
+                kept |= set(burst)
         return sorted(kept)

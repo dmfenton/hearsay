@@ -19,7 +19,7 @@ from hearsay.dates import notes
 from hearsay.feed import ME, Chat, Message, participants
 from hearsay.look import Look
 from hearsay.notes import Memory
-from hearsay.rank import Ranker
+from hearsay.rank import Ranker, stems
 
 # limit: tokens for one line of changes and an answer of two sentences.
 REPLY_TOKENS = 400
@@ -166,8 +166,7 @@ def numbered(lines: Sequence[Line]) -> str:
 
 
 # Shown only with notes, so a question without any reads the prompt it always did.
-_REMEMBERED = """Notes from an earlier read of these chats, which may be out of date; when a message
-below says otherwise, the message is right:"""
+_REMEMBERED = "Who people are:"
 
 
 def read_answer(reply: str) -> str:
@@ -181,6 +180,22 @@ def read_answer(reply: str) -> str:
         return ""
     answer = found.get("answer") if isinstance(found, dict) else None
     return not_found(str(answer).strip()) if answer else ""
+
+
+def _sources(look: Look, answer: str) -> tuple[Chat, ...]:
+    """The chats opened, and one only peeked at when the answer fits its messages best. The names
+    leave the Mac with the answer, so the other peeks are not named."""
+    said = stems(answer)
+
+    def fit(chat: Chat) -> int:
+        rows = next((rows for c, rows in look.shown if c.id == chat.id), [])
+        return len(said & stems(" ".join(Line(chat, i).text for i in rows)))
+
+    opened = tuple(look.opened.values())
+    best = max(look.peeked, key=fit, default=None)
+    if best is None or fit(best) <= max(map(fit, opened), default=0):
+        return opened
+    return (*opened, best)
 
 
 def ask(
@@ -204,8 +219,8 @@ def ask(
         shown, remembered = look.shown, ""
         if memory:
             recalled = memory.recall(wanted, chats, look.shown, ranker)
-            shown = recalled.shown
-            look.opened |= {chat.id: chat for chat, _ in shown}
+            shown = look.shown = recalled.shown
+            look.peeked += [c for c, _ in shown if c.id not in look.opened and c not in look.peeked]
             if recalled.lines:
                 remembered = "\n- ".join([_REMEMBERED, *recalled.lines]) + "\n\n"
         lines = [Line(chat, i) for chat, rows in shown for i in rows]
@@ -217,7 +232,7 @@ def ask(
         )
         answer = read_answer(reply)
         if answer not in ("", NOT_FOUND):
-            return Answer("answered", answer, tuple(look.opened.values()), steps)
+            return Answer("answered", answer, _sources(look, answer), steps)
     opened = tuple(look.opened.values())
     if answer == NOT_FOUND:
         return Answer("not_found", NOT_FOUND, opened, steps)

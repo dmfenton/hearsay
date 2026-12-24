@@ -5,7 +5,6 @@ import stat
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-import pytest
 from conftest import Scripted
 
 from hearsay import answer, notes, paths, service
@@ -25,7 +24,7 @@ def _chat(name: str, *rows: tuple[float, str, str]) -> Chat:
 
 RUTH = _chat(
     "Ruth Lund",
-    (5, "Me", "Hi Nana! Recital Friday at 6:30?"),
+    (5, "Me", "Hi Nana, best grandmother! Recital Friday at 6:30?"),
     (4.9, "Ruth Lund", "Lovely"),
     (2, "Ruth Lund", "Can we make it 7:15 instead?"),
 )
@@ -33,19 +32,11 @@ BEA = _chat("Bea Marsh", (1, "Bea Marsh", "Ruth says count her out for that even
 
 
 def _reply(*found: dict, people: tuple[dict, ...] = ()) -> str:
-    return json.dumps({"notes": list(found), "people": list(people)})
+    return json.dumps({"topics": list(found), "people": list(people)})
 
 
 def _note(**changed) -> dict:
-    return {
-        "old": 0,
-        "about": "recital",
-        "also": "piano performance",
-        "now": "Fri Jan 8 at 7:15",
-        "state": "agreed",
-        "from": [1, 3],
-        **changed,
-    }
+    return {"about": "recital", "also": "piano performance", "from": [1, 3], **changed}
 
 
 NANA = {
@@ -62,35 +53,22 @@ def _remembered(*replies: str, chats=(RUTH,)) -> Memory:
 
 
 def test_a_note_names_its_messages_and_is_read_once():
-    model = Scripted([_reply(_note(), people=(NANA,))])
+    model = Scripted([_reply(_note(), _note(about=""), _note(**{"from": [40]}), people=(NANA,))])
     memory, tally = crawl(model, [RUTH], Memory())
     (note,) = memory.of(RUTH).notes
-    assert note.line == "recital: Fri Jan 8 at 7:15 (agreed)."
     assert [s.key for s in note.sources] == [notes.source(RUTH.messages[i]).key for i in (0, 2)]
-    assert (tally.calls, tally.messages, tally.kept) == (1, 3, 2)
+    assert (tally.calls, tally.messages, tally.kept, tally.dropped) == (1, 3, 2, 2)
     assert crawl(Scripted([]), [RUTH], memory)[1].calls == 0
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [{"now": "Fri Jan 8 at 9:45"}, {"from": []}, {"from": [40]}, {"state": "maybe"}, {"about": ""}],
-)
-def test_a_note_its_messages_do_not_back_is_dropped(bad):
-    memory, tally = crawl(Scripted([_reply(_note(**bad))]), [RUTH], Memory())
-    assert memory.of(RUTH).notes == ()
-    assert tally.dropped == 1
-
-
-def test_a_later_message_changes_the_note_it_belongs_to():
+def test_a_later_message_joins_the_topic_it_goes_on_with():
     early = replace(RUTH, messages=RUTH.messages[:2])
-    first = _reply(_note(now="Fri Jan 8 at 6:30", **{"from": [1]}))
-    memory = _remembered(first, chats=(early,))
-    model = Scripted([_reply(_note(old=1, **{"from": [3]}))])
+    memory = _remembered(_reply(_note(**{"from": [1]})), chats=(early,))
+    model = Scripted([_reply(_note(about="Recital", also="", **{"from": [3]}))])
     memory, _ = crawl(model, [RUTH], memory)
-    assert "1. recital: Fri Jan 8 at 6:30 (agreed)." in model.seen[0][1]["content"]
+    assert "Topics so far: recital\n" in model.seen[0][1]["content"]
     (note,) = memory.of(RUTH).notes
-    assert note.line == "recital: Fri Jan 8 at 7:15 (agreed). Earlier: Fri Jan 8 at 6:30."
-    assert len(note.sources) == 2
+    assert (note.also, len(note.sources)) == ("piano performance", 2)
 
 
 def test_a_long_chat_is_read_in_stretches_and_can_stop_between_them():
@@ -117,7 +95,7 @@ def test_a_nickname_or_relation_becomes_the_name():
     # Someone the chats do call Nana, or two who share it, leave the question as it is.
     other = _chat("Nana Osei", (1, "Nana Osei", "hello"))
     assert memory.question("Is Nana in?", [RUTH, other]) == "Is Nana in?"
-    twin = _chat("Petra Lund", (1, "Petra Lund", "It's Nana"))
+    twin = _chat("Petra Lund", (1, "Petra Lund", "It's Nana, your grandmother"))
     both = _remembered(
         _reply(people=({**NANA, "name": "Petra Lund"},)),
         _reply(people=(NANA,)),
@@ -134,7 +112,7 @@ def test_only_people_and_names_the_chat_holds_are_kept():
 
 
 def test_people_are_often_named_by_someone_else():
-    chat = _chat("Bea Marsh", (3, "Bea Marsh", "My roommate Hugo is in town. Our plumber is Ruth"))
+    chat = _chat("Bea Marsh", (3, "Bea Marsh", "My roommate Hugo is in. Our plumber is Ruth Lund"))
     hugo = _chat("Hugo Falk", (1, "Hugo Falk", "Train gets in at 4:20"))
     found = (
         {"name": "Hugo", "called": "", "relation": "roommate", "whose": "Bea Marsh", "from": [1]},
@@ -173,12 +151,19 @@ def test_notes_help_search_by_the_words_they_add():
     assert look.shown[0] == (RUTH, [0, 1, 2])
 
 
-def test_the_model_reads_notes_and_news_from_another_chat():
-    off = _note(
-        about="recital, evening with Ruth", now="Ruth is not coming", state="off", **{"from": [1]}
-    )
-    memory = _remembered(_reply(off), _reply(_note(), people=(NANA,)), chats=(RUTH, BEA))
-    model = Scripted([json.dumps({"changes": "", "answer": "No."})])
+def test_a_relation_has_to_be_in_the_messages_and_is_its_senders():
+    chat = _chat("Bea Marsh", (3, "Bea Marsh", "My roommate Hugo is in town"))
+    guessed = {"name": "Bea", "called": "", "relation": "sister", "whose": "Owner", "from": [1]}
+    theirs = {"name": "Hugo", "called": "", "relation": "roommate", "whose": "Owner", "from": [1]}
+    memory = _remembered(_reply(people=(guessed, theirs)), chats=(chat,))
+    assert [p.line for p in memory.of(chat).people] == ["Hugo: Bea Marsh's roommate."]
+    assert memory.question("When does my sister land?", [chat]) == "When does my sister land?"
+
+
+def test_the_model_reads_who_people_are_and_news_from_another_chat():
+    news = _note(**{"from": [1]})
+    memory = _remembered(_reply(news), _reply(_note(), people=(NANA,)), chats=(RUTH, BEA))
+    model = Scripted([json.dumps({"changes": "", "answer": "No, count her out."})])
     chats = (RUTH, BEA)
     result = answer.ask(
         model,
@@ -190,9 +175,6 @@ def test_the_model_reads_notes_and_news_from_another_chat():
     )
     user = model.seen[0][1]["content"]
     assert "- Ruth Lund: the owner's grandmother, also called Nana." in user
-    assert "- recital: Fri Jan 8 at 7:15 (agreed)." in user
-    assert "Ruth is not coming (called off)" in user
-    # The message behind the news stands there too, and its chat is named as read.
     assert "count her out" in user and "piano performance" not in user
     assert {c.name for c in result.chats} == {"Ruth Lund", "Bea Marsh"}
     assert user.endswith("Question: Is Nana at the recital?")

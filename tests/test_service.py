@@ -63,7 +63,7 @@ def test_setup_embeds_everything_first(mac):
 def test_remember_reads_everything_once(mac, monkeypatch):
     class Reader:
         def chat(self, messages, max_tokens):
-            return '{"notes": [], "people": []}'
+            return '{"topics": [], "people": []}'
 
         def close(self):
             mac.append("model closed")

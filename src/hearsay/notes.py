@@ -1,10 +1,10 @@
-"""What Hearsay remembers between questions: the plans in your chats and who people are.
+"""What Hearsay remembers between questions: what messages are about, and who people are.
 
-The answering model writes these notes ahead of time (`crawl.py`), and a question uses them three
-ways: to know that "Nana" is Ruth, to find messages that never use the question's words, and to
-read a plan's latest state beside the messages it came from. Every note names its messages. When
-one of those is deleted or edited, the chat's notes are written again; when they are all older
-than the texts Hearsay reads, the note goes too. Notes live in one owner-only file.
+The answering model writes these notes ahead of time (`crawl.py`). They only point: "Nana" is Ruth,
+and "make it an hour later" is about the recital. What a plan came to is never noted, because a
+first version that did gave old times as answers; the messages themselves say it. Every note names
+its messages. When one is deleted or edited, the chat is read again; when they are all older than
+the texts Hearsay reads, the note goes too. Notes live in one owner-only file.
 """
 
 from __future__ import annotations
@@ -17,27 +17,19 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from hearsay.catalog import words
 from hearsay.feed import Chat, Message, participants
 from hearsay.rank import Ranker, stems, topic_words
 
 # Raised when the notes would be written differently, so old ones are written again.
-VERSION = 1
-# At most this many notes are read before an answer; each costs time.
-SHOWN_NOTES = 6
-# A note from a chat the search did not open brings its newest messages along, this many at most.
+VERSION = 2
+# At most this many lines on people are read before an answer.
+SHOWN_PEOPLE = 6
+# Messages of chats the search did not open that a note says are about the question.
 ELSEWHERE_NOTES = 2
-ELSEWHERE_MESSAGES = 3
-
-type State = Literal["asked", "agreed", "off", "fact"]
-_STATES: Mapping[State, str] = {
-    "asked": "not agreed yet",
-    "agreed": "agreed",
-    "off": "called off",
-    "fact": "",
-}
+ELSEWHERE_MESSAGES = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,22 +42,12 @@ class Source:
 
 @dataclass(frozen=True, slots=True)
 class Note:
-    """One plan, errand or fact, as it stands after its last message."""
+    """A plan, errand or fact, and the messages about it."""
 
     about: str
     # Other words someone might ask with.
     also: str
-    now: str
-    state: State
     sources: tuple[Source, ...]
-    # How it stood before each change, oldest first.
-    before: tuple[str, ...] = ()
-
-    @property
-    def line(self) -> str:
-        state = f" ({_STATES[self.state]})" if _STATES[self.state] else ""
-        earlier = f" Earlier: {'; then '.join(self.before)}." if self.before else ""
-        return f"{self.about}: {self.now}{state}.{earlier}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,47 +178,38 @@ class Memory:
         shown: Sequence[tuple[Chat, list[int]]],
         ranker: Ranker,
     ) -> Recalled:
-        """The notes that bear on a question: those behind the messages shown, and those of other
-        chats that match it at least half as well as a message with the whole topic."""
+        """Who the people are, and the messages of other chats that a note puts at the question's
+        topic, when they match it at least half as well as one with the whole topic."""
         topic = stems(" ".join(topic_words(question)))
         rows = {chat.id: set(indexes) for chat, indexes in shown}
-        here: list[tuple[float, str]] = []
-        elsewhere: list[tuple[float, str, Chat, list[int]]] = []
+        elsewhere: list[tuple[float, Chat, list[int]]] = []
         for chat in chats:
             notes = self.of(chat).notes
-            if not notes:
+            if not notes or not topic or chat.id in rows:
                 continue
             index = {source(m).key: i for i, m in enumerate(chat.messages)}
             scores = ranker.own(chat, topic)
             for note in notes:
                 cited = sorted(index[s.key] for s in note.sources if s.key in index)
-                if not cited:
-                    continue
-                score = max(scores[i] for i in cited)
-                if rows.get(chat.id, set()) & set(cited):
-                    here.append((score, note.line))
-                elif topic and score >= ranker.whole(topic) / 2:
-                    elsewhere.append((score, note.line, chat, cited[-ELSEWHERE_MESSAGES:]))
+                score = max((scores[i] for i in cited), default=0.0)
+                if score >= ranker.whole(topic) / 2:
+                    elsewhere.append((score, chat, cited[-ELSEWHERE_MESSAGES:]))
         elsewhere.sort(key=lambda found: found[0], reverse=True)
-        del elsewhere[ELSEWHERE_NOTES:]
-        here.sort(key=lambda found: found[0], reverse=True)
-        lines = [line for _, line in here[: SHOWN_NOTES - len(elsewhere)]]
-        lines += [line for _, line, _, _ in elsewhere]
-        for _, _, chat, cited in elsewhere:
+        for _, chat, cited in elsewhere[:ELSEWHERE_NOTES]:
             rows.setdefault(chat.id, set()).update(cited)
         by_id = {chat.id: chat for chat in chats}
         messages = [(by_id[ident], sorted(indexes)) for ident, indexes in rows.items()]
         spoken = {n for chat, _ in messages for n in (chat.name, *participants(chat))}
-        asked = [p.line for p in self._people() if _word(p.name).search(question)]
-        about = [*asked, *(p.line for p in self._people() if p.name in spoken)]
-        about = list(dict.fromkeys(about))
-        return Recalled(tuple(dict.fromkeys([*about[:SHOWN_NOTES], *lines])), messages)
+        people = list(self._people())
+        asked = [p.line for p in people if _word(p.name).search(question)]
+        about = [*asked, *(p.line for p in people if p.name in spoken)]
+        return Recalled(tuple(dict.fromkeys(about))[:SHOWN_PEOPLE], messages)
 
 
 @dataclass(frozen=True, slots=True)
 class Recalled:
     lines: tuple[str, ...]
-    # The messages to show: those search chose, and those behind notes from other chats.
+    # The messages to show: those search chose, and those of other chats that notes point to.
     shown: list[tuple[Chat, list[int]]]
 
 
@@ -267,10 +240,7 @@ def _sources(raw: Any) -> tuple[Source, ...]:
 def _chat_notes(raw: Any) -> ChatNotes:
     return ChatNotes(
         str(raw["read_to"]),
-        tuple(
-            Note(**{**n, "sources": _sources(n["sources"]), "before": tuple(n["before"])})
-            for n in raw["notes"]
-        ),
+        tuple(Note(**{**n, "sources": _sources(n["sources"])}) for n in raw["notes"]),
         tuple(
             Person(**{**p, "sources": _sources(p["sources"]), "called": tuple(p["called"])})
             for p in raw["people"]
