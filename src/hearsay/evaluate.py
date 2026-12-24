@@ -79,7 +79,9 @@ def cases(name: str = SETS[0]) -> Mapping[str, Any]:
 
 
 _DATED = re.compile(
-    rf"\b({'|'.join(dates.WEEKDAYS)}),?\s+\(?(?:the\s+)?([a-z]+)\s+(\d{{1,2}})", re.IGNORECASE
+    # Not "Monday to Wednesday, January 11 to 13", where the first number is the Monday.
+    rf"(?<!to )\b({'|'.join(dates.WEEKDAYS)}),?\s+\(?(?:the\s+)?([a-z]+)\s+(\d{{1,2}})",
+    re.IGNORECASE,
 )
 
 
