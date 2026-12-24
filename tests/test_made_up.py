@@ -95,6 +95,14 @@ def test_loose_questions_are_filled_in_and_settled_by_their_chats(
             assert set(case["needs"]) <= texts
 
 
+def test_busy_chats_are_long_and_keep_the_plan_coming_up() -> None:
+    for document in loose_worlds(20, 5, busy=True):
+        for chat, case in zip(document["chats"], document["cases"], strict=True):
+            texts = {text for _, _, text in chat["messages"]}
+            assert len(chat["messages"]) > 300
+            assert set(case["needs"]) <= texts
+
+
 def test_the_loose_judge() -> None:
     case = {"want": [r"\b7:20\b"], "wrong": []}
     assert loose_judge(case, "You meet Petra at 7:20.") == "right"
