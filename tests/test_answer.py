@@ -9,7 +9,7 @@ from conftest import Scripted
 from hearsay import answer, evaluate
 from hearsay.answer import NOT_FOUND, Line, not_found, part, read_answer
 from hearsay.feed import Chat, from_rows
-from hearsay.look import Look
+from hearsay.look import BEST, Look
 from hearsay.meaning import MeaningRanker
 from hearsay.rank import stems
 
@@ -224,4 +224,18 @@ def test_long_messages_are_shortened_before_any_is_left_out(world):
     lines = [line for line in user["content"].splitlines() if line.startswith("Hana Sato: ")]
     assert look.shown == before and len(lines) == 20
     assert min(map(len, lines)) < 100 < max(map(len, lines))
+    assert model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS
+
+
+def test_the_best_matches_are_shortened_before_one_is_left_out(world):
+    now, _ = world
+    text = "The rain again, day {}. " + "We stayed in and it kept coming down. " * 12
+    rows = [[20 - n / 10, "Hana Sato", text.format(n)] for n in range(40)]
+    chats = [Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))]
+    look, question = Look(chats), "Who is tired of the rain?"
+    assert look.first(question)
+    best = {index for _, index in look.least_useful()[-BEST:]}
+    model = Scripted([])
+    system, user = answer.prompt(model, look, question, now)
+    assert best <= set(look.shown[0][1])
     assert model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS
