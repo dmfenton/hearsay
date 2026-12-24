@@ -74,7 +74,7 @@ _MISSING = re.compile(
     r"\bnot? (been |yet |a |any |specific )*(found|say|says|said|state|give|gave|mention|specif|"
     r"set|agree|known|clear|confirm|repl|answer|book|cancel|name|date|time|reason|one|number|sche|yet)"
     r"|n['\u2019]t (been |yet )*(found|say|state|give|gave|mention|specif|set|know|confirm|repl|"
-    r"answer|book|cancel|name|agree|include|provide|sche)|\bunknown\b|^\W*no\b|still need to",
+    r"answer|book|cancel|name|agree|include|provide|sche)|\bunknown\b|\bunspecified\b|^\W*no\b|still need to",
     re.IGNORECASE,
 )
 

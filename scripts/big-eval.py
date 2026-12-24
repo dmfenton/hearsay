@@ -1,6 +1,6 @@
 """Scores Hearsay on hundreds of made-up questions, by the kind of trap each one sets.
 
-    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose] [--count 300] [--show]
+    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose|by-hand] [--show]
 
 For every miss it says whether search failed to find the message or the model misread it, since
 only the second kind could improve by training the model. The held sets are for the final comparison
@@ -19,6 +19,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from by_hand import by_hand, by_hand_judge
 from loose import loose_judge, loose_worlds, stray_yes_no
 from loose_held import HELD_LOOSE
 from made_up import SETS, judge, worlds
@@ -47,6 +48,8 @@ def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any]) -> bool:
 
 
 def _judge(case: dict[str, Any], said: str) -> str:
+    if case["verdict"] == "by hand":
+        return by_hand_judge(case, said)
     if case["verdict"] == "loose":
         return loose_judge(case, said)
     return near_judge(case, said) if case.get("near") else judge(case, said)
@@ -74,10 +77,9 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--set", choices=[*SETS, "near", "held-near", "loose", "held-loose"], default="work"
-    )
-    parser.add_argument("--count", type=int, default=300)
+    names = [*SETS, "near", "held-near", "loose", "held-loose", "by-hand"]
+    parser.add_argument("--set", choices=names, default="work")
+    parser.add_argument("--count", type=int, default=300, help="by-hand always runs all 122")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--show", action="store_true", help="print every answer not right")
@@ -97,6 +99,8 @@ def main() -> None:
         documents = loose_worlds(args.count, args.seed)
     elif args.set == "held-loose":
         documents = loose_worlds(args.count, args.seed, HELD_LOOSE, HELD)
+    elif args.set == "by-hand":
+        documents = [by_hand()]
     else:
         documents = worlds(args.count, args.seed, args.set)
     made = [synthetic(d) for d in documents]

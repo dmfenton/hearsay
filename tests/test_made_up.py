@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
+from by_hand import by_hand, by_hand_judge
 from loose import LOOSE, loose_judge, loose_worlds, stray_yes_no  # noqa: E402
 from loose_held import HELD_LOOSE  # noqa: E402
 from made_up import SETS, judge, worlds  # noqa: E402
@@ -18,7 +19,7 @@ from made_up_words import HELD, WORK, Bank  # noqa: E402
 from near_miss import NEAR, near_judge, near_worlds  # noqa: E402
 from near_miss_held import HELD_NEAR  # noqa: E402
 
-from hearsay.evaluate import synthetic  # noqa: E402
+from hearsay.evaluate import synthetic, weekdays_match  # noqa: E402
 
 
 def test_a_seed_always_gives_the_same_chats() -> None:
@@ -101,3 +102,17 @@ def test_the_loose_judge() -> None:
     assert loose_judge({"want": [], "wrong": []}, "No, it was scrapped.") == "right"
     assert stray_yes_no("Who can't come?", "Yes, Greta can't come.")
     assert not stray_yes_no("Is it on?", "Yes, it is.")
+
+
+def test_the_hand_written_questions_accept_their_right_answer_only() -> None:
+    document = by_hand()
+    assert len(document["cases"]) == 122
+    for case in document["cases"]:
+        assert by_hand_judge(case, case["right"]) == "right", case["question"]
+        assert by_hand_judge(case, case["wrong"]) != "right", case["question"]
+
+
+def test_a_range_of_weekdays_is_not_a_wrong_date() -> None:
+    now = synthetic(by_hand())[0]
+    assert weekdays_match("From Monday to Wednesday, January 11 to 13.", now)
+    assert not weekdays_match("On Saturday, January 17.", now)
