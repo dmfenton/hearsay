@@ -10,9 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from hearsay import answer, engine, feed, paths, reword
+from hearsay import answer, engine, feed, paths
 from hearsay.meaning import Index, LiteRtEmbedder
 from hearsay.model import DEFAULT_MODEL, RETIRED_PICKS, ModelUnavailable
+from hearsay.rank import Ranker
 
 # A question, not a pasted document.
 QUESTION_CHARS = 500
@@ -71,28 +72,19 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
             texts = reading.result()
             if texts.state == "unavailable":
                 return {"status": "texts_unavailable", "sources": dict(texts.sources)}
-            index = _index(embedder, texts, whole=days == feed.MAX_DAYS)
-            ranker = None
-            if index and embedder and reword.said_plainly(texts.chats, question):
-                ranker = index.ranker(question, texts.chats, embedder)
-                # Closed before the answering model loads, so their memory doesn't add up.
-                embedder.close()
-                embedder = None
-            try:
-                model = engine.load(model_id())
-            except ModelUnavailable as error:
-                return {"status": "model_unavailable", "reason": str(error)}
-            try:
-                if index and embedder:
-                    ranker = reword.ranker(model, index, embedder, texts.chats, question)
-                    embedder.close()
-                    embedder = None
-                result = answer.ask(model, texts.chats, question, now=now, ranker=ranker)
-            finally:
-                model.close()
+            ranker = _ranker(embedder, texts, question, whole=days == feed.MAX_DAYS)
         finally:
+            # Closed before the answering model loads, so their memory never adds up.
             if embedder is not None:
                 embedder.close()
+        try:
+            model = engine.load(model_id())
+        except ModelUnavailable as error:
+            return {"status": "model_unavailable", "reason": str(error)}
+        try:
+            result = answer.ask(model, texts.chats, question, now=now, ranker=ranker)
+        finally:
+            model.close()
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
 
@@ -105,7 +97,9 @@ def _embedder() -> LiteRtEmbedder | None:
         return None
 
 
-def _index(embedder: LiteRtEmbedder | None, texts: feed.Feed, *, whole: bool) -> Index | None:
+def _ranker(
+    embedder: LiteRtEmbedder | None, texts: feed.Feed, question: str, *, whole: bool
+) -> Ranker | None:
     if embedder is None:
         return None
     index = Index(paths.index_file())
@@ -113,7 +107,7 @@ def _index(embedder: LiteRtEmbedder | None, texts: feed.Feed, *, whole: bool) ->
     if whole:  # a question about fewer days must not drop the older ones
         index.keep_only(texts.chats)
     index.save()
-    return index
+    return index.ranker(question, texts.chats, embedder)
 
 
 @contextmanager

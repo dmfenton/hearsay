@@ -188,18 +188,14 @@ class Index:
             )
         partial.replace(self._path)
 
-    def standouts(
-        self, queries: Sequence[Sequence[float]], chats: Sequence[Chat]
-    ) -> dict[str, list[float]]:
-        """0 to 1 for each message of each chat: how far its similarity to the closest of the
-        questions stands out from the rest. 0 for one with no vector yet."""
-        asked = np.asarray(queries, dtype=np.float32).T
-        blank = np.full(SIZE, np.nan, dtype=np.float32)
+    def standouts(self, query: Sequence[float], chats: Sequence[Chat]) -> dict[str, list[float]]:
+        """0 to 1 for each message of each chat: how far its similarity to the question stands
+        out from the rest. 0 for one with no vector yet."""
+        asked = np.asarray(query, dtype=np.float32)
 
         def deviations(texts: Sequence[str]) -> NDArray[np.float64]:
-            rows = [self._rows.get(_key(text), blank) for text in texts]
-            similar = np.array(rows, dtype=np.float32).reshape(-1, SIZE) @ asked
-            return np.stack([_deviations(column) for column in similar.T.astype(np.float64)])
+            rows = [self._rows.get(_key(text)) for text in texts]
+            return _deviations(np.array([np.nan if r is None else float(r @ asked) for r in rows]))
 
         both = np.stack(
             [
@@ -209,23 +205,14 @@ class Index:
         )
         # The average of the two, or the one there is; 0 for neither.
         average = np.nansum(both, axis=0) / np.maximum((~np.isnan(both)).sum(axis=0), 1)
-        closest = average.max(axis=0)
-        rest = iter(np.clip((closest - START) / (FULL - START), 0.0, 1.0).tolist())
+        rest = iter(np.clip((average - START) / (FULL - START), 0.0, 1.0).tolist())
         return {chat.id: [next(rest) for _ in chat.messages] for chat in chats}
 
-    def ranker(
-        self,
-        question: str,
-        chats: Sequence[Chat],
-        embedder: Embedder,
-        askings: Sequence[str] = (),
-    ) -> Ranker:
-        """Askings are other ways to ask the question."""
-        embedded = [embedder.embed(QUERY.format(asked)) for asked in (question, *askings)]
-        queries = [query for query in embedded if query is not None]
-        if not queries:
+    def ranker(self, question: str, chats: Sequence[Chat], embedder: Embedder) -> Ranker:
+        query = embedder.embed(QUERY.format(question))
+        if query is None:
             return Ranker(chats)
-        return MeaningRanker(chats, self.standouts(queries, chats), self.plans(chats))
+        return MeaningRanker(chats, self.standouts(query, chats), self.plans(chats))
 
     def plans(self, chats: Sequence[Chat]) -> dict[str, list[float]]:
         """How much each message sounds like a plan; 0 for one not embedded yet."""
