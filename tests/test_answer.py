@@ -59,6 +59,7 @@ def test_an_answer_is_read_from_its_json():
 
 def test_not_found_in_other_words_is_one_status():
     assert not_found("I could not find a car service appointment.") == NOT_FOUND
+    assert not_found("No information about the wifi password was mentioned.") == NOT_FOUND
     assert not_found("There is no mention of a car service.") == NOT_FOUND
     assert not_found("The texts do not mention Hana's shoe size.") == NOT_FOUND
     for kept in ("Sunday at 1:15.", "The texts do not say when, but Omar said soon."):

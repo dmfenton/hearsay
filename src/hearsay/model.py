@@ -26,16 +26,18 @@ class Choice:
 
 
 # The smallest models that pass the bundled eval, picked for memory while answering (between
-# questions none is loaded). Gemma 4 E4B made 2 mistakes in 33 questions on LiteRT-LM and 3 on
-# MLX, where it also took a third longer and 1 to 2 GB more. The 12B is three times slower. On
-# Macs with less than 16 GB, Gemma 4 E2B (about 3 GB) can lead with a superseded date in a long
-# back-and-forth. The 26B mixture of experts needs 14 GB and swapped a busy 24 GB Mac.
+# questions none is loaded). Of 63 questions, Gemma 4 E4B got 60 right and E2B 57. E2B on MLX got
+# 51, with three times the memory. The 12B is three times slower, and the 26B mixture of experts
+# needs 14 GB and swapped a busy 24 GB Mac.
 MODELS = (
     Choice("litert-community/gemma-4-E4B-it-litert-lm", "Gemma 4 E4B (LiteRT-LM)", 3.5, 16),
-    Choice("mlx-community/gemma-4-e2b-it-4bit", "Gemma 4 E2B (4-bit)", 3.6, 8),
+    Choice("litert-community/gemma-4-E2B-it-litert-lm", "Gemma 4 E2B (LiteRT-LM)", 2.5, 8),
 )
-# What setup picked by itself before 1.1.0; a Mac that still has it moves to the new pick.
-RETIRED_PICKS = ("mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit",)
+# What setup picked by itself in earlier versions; a Mac that still has one moves to the new pick.
+RETIRED_PICKS = (
+    "mlx-community/gemma-4-e4b-it-qat-OptiQ-4bit",
+    "mlx-community/gemma-4-e2b-it-4bit",
+)
 DEFAULT_MODEL = MODELS[0].id
 _LITERT = "-litert-lm"
 # Finds messages by meaning (`meaning.py`), on every Mac: 165 MB, Apache 2.0.
