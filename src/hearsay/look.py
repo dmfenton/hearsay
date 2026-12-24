@@ -39,6 +39,9 @@ PEEK_FLOOR = 0.3
 BUSY_ROOM = 2
 # The newest messages always kept there.
 BUSY_NEWEST = 4
+# The extra room is for messages that match, or sound like a plan, at least this well; 1 lost
+# changed plans in busy chats, and no floor showed a fifth more for nothing.
+BUSY_FLOOR = 0.5
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
@@ -323,6 +326,8 @@ class Look:
         kept = set(range(max(0, len(messages) - BUSY_NEWEST), len(messages)))
         for index in sorted(range(len(messages)), key=worth, reverse=True):
             pair = {index, min(index + 1, len(messages) - 1)}
+            if len(kept | pair) > limit / BUSY_ROOM and worth(index)[1] < BUSY_FLOOR:
+                break
             if len(kept | pair) <= limit:
                 kept |= pair
         return sorted(kept)
