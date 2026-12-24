@@ -180,9 +180,9 @@
     <div class="maccol">
       <div class="wall"><span>your mac</span></div>
       <div class="node"><div class="sym">⌁</div><div class="n">01</div><h4>Hearsay MCP</h4><p>One tool: <span class="mono">ask_texts</span>. Starts a fresh process per question.</p><div class="arrow"></div></div>
-      <div class="node"><div class="sym">✦</div><div class="n">02</div><h4>Gemma 4, on LiteRT</h4><p>Runs on your GPU. Loads, answers, lets go of its memory.</p><div class="arrow"></div></div>
-      <div class="node"><div class="sym">⌕</div><div class="n">03</div><h4>Four tools</h4><p><span class="mono">look · search · read · find_chats</span> over the last 30 days.</p><div class="arrow"></div></div>
-      <div class="node"><div class="sym">✉</div><div class="n">04</div><h4>Hearsay.app</h4><p>The only app with Full Disk Access. Reads Messages and WhatsApp, read-only.</p></div>
+      <div class="node"><div class="sym">✉</div><div class="n">02</div><h4>Hearsay.app</h4><p>The only app with Full Disk Access. Reads Messages and WhatsApp, read-only.</p><div class="arrow"></div></div>
+      <div class="node"><div class="sym">⌕</div><div class="n">03</div><h4>Search, by word and meaning</h4><p>Picks about 24 messages from the last 30 days.</p><div class="arrow"></div></div>
+      <div class="node"><div class="sym">✦</div><div class="n">04</div><h4>Gemma 4, on LiteRT</h4><p>Reads just those on your GPU, answers, and lets go of its memory.</p></div>
     </div>
   </div>
   <div class="facts">
@@ -226,9 +226,9 @@
   <div class="bars">
     <div class="row"><div class="what">First version<span>re-read everything, every step · 14 GB model</span></div>
       <div class="track"><div class="bar" style="width:100%">70 s</div></div></div>
-    <div class="row"><div class="what">Cache, look first, read once<span>tricks 1 to 4 below</span></div>
+    <div class="row"><div class="what">Model cache, code looks first<span>the same 14 GB model</span></div>
       <div class="track"><div class="bar" style="width:24.4%">17 s</div></div></div>
-    <div class="row"><div class="what">Lean excerpt, two-line ledger<span>tricks 5 and 6 · 14 GB, idle Mac</span></div>
+    <div class="row"><div class="what">Shorter excerpts<span>14 GB model, idle Mac</span></div>
       <div class="track"><div class="bar" style="width:14.6%">10 s</div></div></div>
     <div class="row"><div class="what">Gemma 4 E4B, 7 GB<span>half the model · Mac busy with everyday apps</span></div>
       <div class="track"><div class="bar" style="width:24.3%">17 s</div></div></div>
@@ -241,26 +241,26 @@
 
 <section class="art" id="tricks">
   <div class="kicker">The tricks</div>
-  <h2>Where the seconds went.</h2>
+  <h2>Code finds. The model reads.</h2>
   <div class="grid">
-    <div class="trick"><div class="num">01 · read once</div><h4>The model has already read the instructions.</h4>
-      <p>It reads its fixed instructions once and saves that work to disk, trimmed to what the model will reuse. Every question starts there, and nothing stays in memory in between.</p>
+    <div class="trick"><div class="num">01 · look first</div><h4>Code makes the first move.</h4>
+      <p>Before the model wakes up, code finds the people and topic in your question and pulls the right chat.</p>
 </div>
-    <div class="trick"><div class="num">02 · look first</div><h4>Code makes the obvious first move.</h4>
-      <p>Before the model wakes up, code finds the person and topic in your question and pulls that chat. Most questions take one model call.</p>
+    <div class="trick"><div class="num">02 · by meaning</div><h4>Ask in your own words.</h4>
+      <p>A tiny second model matches what messages mean, next to a search for rare words, names and codes.</p>
+      <div class="ledger mono">“tooth fixed” → “appointment for a crown”</div></div>
+    <div class="trick"><div class="num">03 · one call</div><h4>No agent loop.</h4>
+      <p>Letting the model go searching for itself was slower and found nothing more. One short prompt, one answer.</p>
 </div>
-    <div class="trick"><div class="num">03 · keep the cache</div><h4>Each step reads only what's new.</h4>
-      <p>Tool loops resend the whole conversation. Hearsay keeps the model's cache and feeds just the turns after its last reply.</p>
+    <div class="trick"><div class="num">04 · lean excerpt</div><h4>Reading takes time, so read less.</h4>
+      <p>About 24 messages of 200 characters, from the first mention to now.</p>
 </div>
-    <div class="trick"><div class="num">04 · stop at the call</div><h4>No rambling past the tool call.</h4>
-      <p>Generation stops the instant a complete tool call is written. Anything after it would be thrown away anyway.</p>
+    <div class="trick"><div class="num">05 · days worked out</div><h4>The model never does calendar math.</h4>
+      <p>Code adds the date to “next Saturday” and the name to “I”, right where the message says it.</p>
+      <div class="ledger mono">next Saturday = Sat Jan 16</div></div>
+    <div class="trick"><div class="num">06 · what changed</div><h4>One line that catches the fall-through.</h4>
+      <p>Before answering, the model writes what was first said and what changed. Plans that moved, then died, stop showing up as dates.</p>
 </div>
-    <div class="trick"><div class="num">05 · lean excerpt</div><h4>Reading is most of the time, so read less.</h4>
-      <p>One chat, from the first mention to now. A heading per day, 24 messages, 200 characters each.</p>
-</div>
-    <div class="trick"><div class="num">06 · two-line ledger</div><h4>Thirty tokens that catch the fall-through.</h4>
-      <p>Before answering, the model writes what happened to each proposal. Plans that moved, then died, stop showing up as dates.</p>
-      <div class="ledger mono">21st (Theo) → turned down<br>27th (Priya) → turned down</div></div>
   </div>
 </section>
 
