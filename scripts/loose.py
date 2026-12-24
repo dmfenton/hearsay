@@ -215,7 +215,14 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank, busy: bool) -> dict[s
             for mention in rng.sample(MENTIONS, 8):
                 text = _typed(rng, mention.format(e=plan))
                 rows.append((rng.uniform(settled + 0.1, 28), rng.choice(there), text))
-        for _ in range(rng.randint(300, 600) if busy else rng.choice((6, 15, 40))):
+            # People chat in bursts, so a burst alone does not give the exchange away.
+            total = len(rows) + rng.randint(300, 600)
+            while len(rows) < total:
+                days = rng.uniform(0.1, 28)
+                for n in range(rng.randint(2, 14)):
+                    chatter = _typed(rng, rng.choice(bank.chatter))
+                    rows.append((days - n * 0.002, rng.choice(there), chatter))
+        for _ in range(0 if busy else rng.choice((6, 15, 40))):
             chatter = _typed(rng, rng.choice(bank.chatter))
             rows.append((rng.uniform(0.1, 28), rng.choice(there), chatter))
         name = (
