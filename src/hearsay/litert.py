@@ -11,7 +11,8 @@ from typing import Any
 from hearsay.model import ModelUnavailable, reply_complete, visible_reply, weights_file
 
 # The engine reserves room for this many tokens when it loads.
-# limit: 36 messages of 200 characters with their notes, the prompt and the reply are under 6,000.
+# limit: 48 messages of 200 characters with their notes, the prompt, the answer and the second look
+# at it are under 7,000.
 CONTEXT_TOKENS = 8_192
 
 

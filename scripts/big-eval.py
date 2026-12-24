@@ -27,7 +27,7 @@ from made_up_words import HELD
 from near_miss import near_judge, near_worlds
 from near_miss_held import HELD_NEAR
 
-from hearsay import answer, engine, paths
+from hearsay import answer, engine, paths, reword
 from hearsay.evaluate import synthetic
 from hearsay.feed import Chat
 from hearsay.look import Look
@@ -108,18 +108,18 @@ def main() -> None:
         documents = worlds(args.count, args.seed, args.set)
     made = [synthetic(d) for d in documents]
     embedder = LiteRtEmbedder(paths.compiled())
-    ranked: list[list[Ranker]] = []
+    indexes: list[Index] = []
     with TemporaryDirectory() as scratch:
-        for number, (document, (_, chats)) in enumerate(zip(documents, made, strict=True)):
+        for number, (_, chats) in enumerate(made):
             index = Index(Path(scratch) / f"{number}.npz")
             index.add(chats, embedder, float("inf"))
-            ranked.append([index.ranker(c["question"], chats, embedder) for c in document["cases"]])
-    embedder.close()
+            indexes.append(index)
     model = engine.load(args.model)
     rows: list[dict[str, Any]] = []
     started = time.monotonic()
-    for document, (now, chats), rankers in zip(documents, made, ranked, strict=True):
-        for case, ranker in zip(document["cases"], rankers, strict=True):
+    for document, (now, chats), index in zip(documents, made, indexes, strict=True):
+        for case in document["cases"]:
+            ranker = reword.ranker(model, index, embedder, chats, case["question"])
             result = answer.ask(model, chats, case["question"], now=now, ranker=ranker)
             said = result.answer
             row = {
@@ -137,6 +137,7 @@ def main() -> None:
                 print(f"{row['kind']}: {row['outcome']}{where}\n  Q {row['question']}")
                 print(f"  A {said}\n  needs {row['needs']}", flush=True)
     model.close()
+    embedder.close()
     report(rows)
     print(f"{(time.monotonic() - started) / len(rows):.1f} s a question")
     if args.save:

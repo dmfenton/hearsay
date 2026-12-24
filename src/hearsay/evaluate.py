@@ -17,10 +17,9 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from hearsay import answer, dates, engine, paths
+from hearsay import answer, dates, engine, paths, reword
 from hearsay.feed import Chat, from_rows
 from hearsay.meaning import Index, LiteRtEmbedder
-from hearsay.rank import Ranker
 
 
 class Traced:
@@ -105,25 +104,29 @@ def passed(case: Mapping[str, Any], said: str, now: datetime) -> bool:
     )
 
 
-def rankers(embedder: LiteRtEmbedder, name: str, scratch: Path) -> tuple[list[Ranker], float]:
-    """One set's search by meaning, a ranker per question, and the seconds it took to embed."""
-    document = cases(name)
-    _, chats = synthetic(document)
+def indexed(embedder: LiteRtEmbedder, name: str, scratch: Path) -> tuple[Index, float]:
+    """One set's search by meaning, and the seconds it took to embed."""
+    _, chats = synthetic(cases(name))
     started = time.monotonic()
     index = Index(scratch / f"{name}.npz")
     index.add(chats, embedder, float("inf"))
-    seconds = time.monotonic() - started
-    return [index.ranker(c["question"], chats, embedder) for c in document["cases"]], seconds
+    return index, time.monotonic() - started
 
 
 def run(
-    model: answer.ChatModel, document: Mapping[str, Any], ranked: Sequence[Ranker | None]
+    model: answer.ChatModel,
+    document: Mapping[str, Any],
+    embedder: LiteRtEmbedder | None = None,
+    index: Index | None = None,
 ) -> int:
     now, chats = synthetic(document)
     score = 0
-    for case, ranker in zip(document["cases"], ranked, strict=True):
-        started = time.monotonic()
-        result = answer.ask(model, chats, case["question"], now=now, ranker=ranker)
+    for case in document["cases"]:
+        started, question = time.monotonic(), case["question"]
+        ranker = None
+        if index and embedder:
+            ranker = reword.ranker(model, index, embedder, chats, question)
+        result = answer.ask(model, chats, question, now=now, ranker=ranker)
         ok = passed(case, result.answer, now)
         score += ok
         seconds = time.monotonic() - started
@@ -134,26 +137,24 @@ def run(
 
 
 def main(model_id: str, *, trace: bool = False, words_only: bool = False) -> int:
-    found: dict[str, Sequence[Ranker | None]] = {
-        name: [None] * len(cases(name)["cases"]) for name in SETS
-    }
-    if not words_only:
-        # The search model is closed before the answering model loads, as for a real question.
-        embedder = LiteRtEmbedder(paths.compiled())
+    embedder = None if words_only else LiteRtEmbedder(paths.compiled())
+    found: dict[str, Index] = {}
+    if embedder is not None:
         with tempfile.TemporaryDirectory() as scratch:
             for name in SETS:
-                found[name], seconds = rankers(embedder, name, Path(scratch))
+                found[name], seconds = indexed(embedder, name, Path(scratch))
                 print(f"{name} embedded in {seconds:.1f}s")
-        embedder.close()
     started = time.monotonic()
     loaded = engine.load(model_id)
     print(f"model loaded in {time.monotonic() - started:.1f}s")
     model: answer.ChatModel = Traced(loaded) if trace else loaded
     score = 0
-    for name, ranked in found.items():
+    for name in SETS:
         print(f"\n{name}")
-        score += run(model, cases(name), ranked)
+        score += run(model, cases(name), embedder, found.get(name))
     loaded.close()
-    count = sum(len(ranked) for ranked in found.values())
+    if embedder is not None:
+        embedder.close()
+    count = sum(len(cases(name)["cases"]) for name in SETS)
     print(f"\ntotal: {score}/{count}")
     return 0 if score == count else 1

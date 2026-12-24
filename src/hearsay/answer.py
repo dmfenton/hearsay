@@ -18,7 +18,7 @@ from hearsay.catalog import local
 from hearsay.dates import notes
 from hearsay.feed import ME, Chat, Message, participants
 from hearsay.look import ASKS_WHEN, Look
-from hearsay.rank import Ranker
+from hearsay.rank import Ranker, stems
 
 # limit: tokens for one line of changes and an answer of two sentences.
 REPLY_TOKENS = 400
@@ -269,6 +269,22 @@ def stands(answer: str, second: str, shown: str) -> bool:
     return bool(_NO.match(answer)) and words not in ("", "none") and words in _plain(shown)
 
 
+def _sources(look: Look, answer: str) -> tuple[Chat, ...]:
+    """The chats opened, and one only peeked at when the answer fits its messages best. The names
+    leave the Mac with the answer, so the other peeks are not named."""
+    said = stems(answer)
+
+    def fit(chat: Chat) -> int:
+        rows = next((rows for c, rows in look.shown if c.id == chat.id), [])
+        return len(said & stems(" ".join(Line(chat, i).text for i in rows)))
+
+    opened = tuple(look.opened.values())
+    best = max(look.peeked, key=fit, default=None)
+    if best is None or fit(best) <= max(map(fit, opened), default=0):
+        return opened
+    return (*opened, best)
+
+
 def ask(
     model: ChatModel,
     chats: Sequence[Chat],
@@ -295,7 +311,7 @@ def ask(
             continue
         said += [{"role": "assistant", "content": reply}, {"role": "user", "content": SECOND_LOOK}]
         if stands(answer, model.chat(said, REPLY_TOKENS), user):
-            return Answer("answered", answer, tuple(look.opened.values()), steps)
+            return Answer("answered", answer, _sources(look, answer), steps)
         answer = NOT_FOUND
     opened = tuple(look.opened.values())
     if answer == NOT_FOUND:
