@@ -205,7 +205,10 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank, busy: bool) -> dict[s
             days, sender = head.split()
             text = _typed(rng, text.format(**said))
             rows.append((float(days) - n * 0.004, who.get(sender, "Me"), text))
+        # Shown whole, the exchange settles it; my own last "ok!" adds nothing.
         needs = [text for _, _, text in rows]
+        if rows[-1][1] == "Me":
+            needs.pop()
         there = [*who.values(), "Me"]
         if busy:
             settled = min(days for days, _, _ in rows)
@@ -227,7 +230,6 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank, busy: bool) -> dict[s
                 "verdict": "loose",
                 "want": [loose.want.format(**patterns)] if loose.want else [],
                 "wrong": [loose.wrong.format(**patterns)] if loose.wrong else [],
-                # Shown whole, the exchange settles it.
                 "needs": needs,
             }
         )
