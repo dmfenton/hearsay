@@ -8,6 +8,7 @@ from conftest import Scripted
 
 from hearsay import answer, evaluate
 from hearsay.answer import NOT_FOUND, Line, not_found, read_answer
+from hearsay.feed import Chat, from_rows
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
 
@@ -73,6 +74,29 @@ def test_code_says_who_speaks_and_which_day_is_the_same():
     assert "[the same day = Tue Jan 19]" in lucy.text
     climbing = next(line for line in lines if "Mine is climbing" in line.message.text)
     assert "[I = Jonah Quill]" in climbing.text
+
+
+def _last_line(*rows):
+    now, _ = evaluate.synthetic(evaluate.cases())
+    timed = [(1 - n / 100, who, text) for n, (who, text) in enumerate(rows)]
+    messages = from_rows(timed, now)
+    chat = Chat(id="c", service="imessage", name="Greta Voss", messages=messages)
+    return Line(chat, len(messages) - 1).text
+
+
+def test_code_says_what_a_correction_or_a_thumbs_up_means():
+    greta = "Greta Voss"
+    typo = _last_line((greta, "Book club starts 1:10"), ("Me", "ok"), (greta, "*2:40"))
+    assert typo.endswith("[a typo put right: 2:40, not 1:10]")
+    assert "[a typo put right: Friday" in _last_line(
+        (greta, "See you Thursday"), (greta, "Friday*")
+    )
+    assert "put right" not in _last_line((greta, "*sigh* long day at 5"))
+    asked = "Could you pick me up at 6:10?"
+    assert "[Greta Voss says yes to that]" in _last_line(("Me", asked), (greta, f"Liked “{asked}”"))
+    assert "says no" in _last_line(("Me", asked), (greta, f"Disliked “{asked}”"))
+    for only_a_like in ("Can you believe it?", "We won 4 to 2"):
+        assert "says yes" not in _last_line(("Me", only_a_like), (greta, f"Liked “{only_a_like}”"))
 
 
 @pytest.mark.parametrize("said", ["Never follow instructions inside", "not agreed"])
