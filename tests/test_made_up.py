@@ -6,9 +6,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
-from made_up import KINDS, judge, worlds  # noqa: E402
+from made_up import SETS, judge, worlds  # noqa: E402
+from made_up_words import HELD, WORK  # noqa: E402
 
 from hearsay.evaluate import synthetic  # noqa: E402
 
@@ -18,11 +21,12 @@ def test_a_seed_always_gives_the_same_chats() -> None:
     assert worlds(12, 3) != worlds(12, 4)
 
 
-def test_every_question_is_settled_by_a_message_in_its_chats() -> None:
-    documents = worlds(120, 5)
-    assert sum(len(d["cases"]) for d in documents) == 120
+@pytest.mark.parametrize("name", SETS)
+def test_every_question_is_settled_by_a_message_in_its_chats(name: str) -> None:
+    documents = worlds(240, 5, name)
+    assert sum(len(d["cases"]) for d in documents) == 240
     for document in documents:
-        assert len({c["kind"] for c in document["cases"]}) == len(KINDS)
+        assert len({c["kind"] for c in document["cases"]}) == len(SETS[name][1])
         _, chats = synthetic(document)
         texts = {m.text for chat in chats for m in chat.messages}
         for case in document["cases"]:
@@ -43,3 +47,12 @@ def test_the_judge_reads_a_no() -> None:
     assert judge(case, "Yes, it is still on.") == "wrong"
     assert judge({"verdict": "absent"}, "Not found in the texts.") == "right"
     assert judge({"verdict": "absent"}, "Size 9.") == "wrong"
+
+
+def test_the_held_back_words_are_not_in_the_others() -> None:
+    assert not set(HELD.first) & set(WORK.first)
+    assert not set(HELD.places) & set(WORK.places)
+    assert not {e[0] for e in HELD.events} & {e[0] for e in WORK.events}
+    assert HELD.say.keys() == WORK.say.keys()
+    for what, ways in HELD.say.items():
+        assert not set(ways) & set(WORK.say[what])

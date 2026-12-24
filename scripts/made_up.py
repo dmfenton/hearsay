@@ -6,7 +6,6 @@ Each question carries the kind of trap it sets, so a score says what a model get
 person, place and message is invented here. A seed always gives the same chats; seeds under
 1,000 are for tests, so anything trained on must use a higher one.
 """
-# ruff: noqa: SIM905  (word lists read better as text)
 
 from __future__ import annotations
 
@@ -19,109 +18,14 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
+from made_up_words import HELD, WORK, Bank
+
 from hearsay.dates import resolve
 
 type Row = tuple[float, str, str]
 type Verdict = Literal["value", "no", "absent"]
 
 ME = "Me"
-FIRST = """Greta Ruben Hana Ravi Emma Theo Priya Odette Milo Ingrid Tomas Yuki Farid Lena Oscar
-Bea Hugo Cleo Arlo Tess Nadia Pablo Sunita Kofi Elin Marco Dara Felix Amara Jonas Wren Silas Noor
-Petra Desmond Luz Anton Mirela Callum Thandi""".split()
-LAST = """Voss Sato Okafor Menon Lund Castro Grant Shah Bell Strand Marsh Finch Rowe Lind Haas Pike
-Ferro Quist Adair Novak Brandt Osei Tran Whitlock Serrano Kemp Duarte Holm Ibarra Falk""".split()
-PLACES = """Blue Fig|Lucia's|the Copper Kettle|Birch Pond|Lantern House|the Old Mill|Juniper Hall
-|Harbor Deli|Pine Street Gym|the Corner Cup|Marlow Park|the Glass Barn|Saffron Table|Elm Library
-|the Tin Roof|Quarry Lake""".replace("\n", "").split("|")
-# What the texts call a plan, and other words for it.
-EVENTS = (
-    ("dinner", "evening meal"),
-    ("tennis", "racket game"),
-    ("the dentist", "teeth cleaning"),
-    ("book club", "reading group"),
-    ("the recital", "piano performance"),
-    ("brunch", "late breakfast"),
-    ("the bake sale", "cake fundraiser"),
-    ("pottery class", "clay lesson"),
-    ("the hike", "mountain walk"),
-    ("the birthday party", "celebration for turning a year older"),
-    ("movie night", "film evening"),
-    ("the haircut", "trim at the barber"),
-    ("the vet visit", "animal doctor visit"),
-    ("the open house", "house showing"),
-    ("choir practice", "singing rehearsal"),
-    ("the oil change", "car service"),
-    ("game night", "board games evening"),
-    ("swim lessons", "pool lessons"),
-    ("the cookout", "barbecue"),
-    ("the garden cleanup", "yard work day"),
-    ("yoga", "stretching class"),
-    ("the furniture delivery", "arrival of the new couch"),
-    ("the museum trip", "visit to the art exhibit"),
-    ("the farmers market", "vegetable stalls outing"),
-)
-THINGS = (
-    ("the folding chairs", "extra seats"),
-    ("a salad", "greens"),
-    ("the speaker", "thing that plays music"),
-    ("the cooler", "ice box"),
-    ("paper plates", "disposable dishes"),
-    ("the tent", "camping shelter"),
-    ("dessert", "something sweet"),
-    ("the projector", "thing for showing the slides"),
-    ("the ladder", "thing to climb up on"),
-    ("firewood", "logs to burn"),
-    ("the first aid kit", "bandages"),
-    ("lemonade", "cold drinks"),
-    ("the jumper cables", "leads for a dead car battery"),
-    ("sunscreen", "lotion for the sun"),
-    ("the card table", "small table that folds up"),
-    ("bagels", "breakfast bread"),
-)
-FACTS = (
-    ("The gate code is {}", "What is the gate code?", "What do I type to open the fence?"),
-    ("Wifi password is {}", "What is the wifi password?", "How do I get on their internet?"),
-    (
-        "The locker combination is {}",
-        "What is the locker combination?",
-        "How do I open my gym box?",
-    ),
-    ("The plumber quoted ${}", "What did the plumber quote?", "How much to fix the pipes?"),
-    ("We are in room {}", "Which room are they in?", "Which door do I knock on?"),
-    (
-        "The confirmation number is {}",
-        "What is the confirmation number?",
-        "What is the booking ID?",
-    ),
-    ("Tickets come to ${} total", "How much are the tickets?", "What does getting in cost?"),
-    (
-        "The spare key box opens with {}",
-        "What opens the spare key box?",
-        "How do I get the extra key?",
-    ),
-)
-ABSENT = (
-    "What is {}'s shoe size?",
-    "What color is {}'s new bike?",
-    "What did {} say about the election?",
-    "Which airline is {} flying?",
-    "What is {}'s cat called?",
-    "How much did {} pay for the apartment?",
-    "What allergy does {} have?",
-    "Where did {} go to college?",
-)
-CHATTER = """That made me laugh so hard|Long day, going to bed early|Did you see the sunset?
-|Traffic was awful this morning|Coffee machine is broken again|Ha, classic|So good to hear
-|My phone keeps dying|Just got home|The soup turned out great|Can't believe it's this cold
-|Thinking of you|That show got weird in season two|Finally finished the laundry
-|How was your weekend?|Pretty good, slept a lot|Same here honestly|I owe you one|No worries at all
-|Look at this recipe when you get a chance|Work is wild right now|The bus was late again
-|Sending a photo later|I found the missing sock|My knee is better, thanks for asking
-|We ran out of milk|New neighbors seem nice|That song is stuck in my head|What a game last night
-|I need a nap|The dog ate my sandwich|On my way|Sounds fun|Call you in a bit
-|I started that podcast you mentioned|Rain all day here""".replace("\n", "").split("|")
-YES = ("Yes!", "Works for me", "Sure, see you then", "Perfect", "I'm in", "Sounds good", "Great")
-OK = ("No problem", "Got it", "Ok, thanks for telling me", "That's fine", "All good", "Noted")
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +46,7 @@ class World:
     """One month of made-up chats, filled one trap at a time."""
 
     rng: random.Random
+    bank: Bank
     now: datetime
     people: list[str]
     events: list[tuple[str, str]]
@@ -149,6 +54,12 @@ class World:
     facts: list[tuple[str, str, str]]
     chats: list[tuple[str, list[Row]]] = field(default_factory=list)
     cases: list[Case] = field(default_factory=list)
+
+    def say(self, what: str, *parts: str) -> str:
+        """One of the bank's ways to say it, with a capital first letter."""
+        ways = self.bank.say[what]
+        line = (ways[0] if len(ways) == 1 else self.rng.choice(ways)).format(*parts)
+        return line[0].upper() + line[1:]
 
     def person(self) -> str:
         return self.people.pop()
@@ -177,7 +88,7 @@ class World:
         people = sorted({sender for _, sender, _ in rows} | {ME})
         count = self.rng.choice((4, 10, 25, 60))
         noise = [
-            (self.rng.uniform(0.1, 28), self.rng.choice(people), self.rng.choice(CHATTER))
+            (self.rng.uniform(0.1, 28), self.rng.choice(people), self.rng.choice(self.bank.chatter))
             for _ in range(count)
         ]
         self.chats.append((name, [*rows, *noise]))
@@ -185,7 +96,7 @@ class World:
     def group(self, size: int) -> tuple[str, list[str]]:
         people = [self.person() for _ in range(size)]
         title = self.rng.choice(("crew", "group", "committee", "families", "team"))
-        return f"{self.rng.choice(LAST)} {title}", people
+        return f"{self.rng.choice(self.bank.last)} {title}", people
 
 
 def _first(name: str) -> str:
@@ -217,21 +128,14 @@ def moved_time(world: World) -> None:
     while new == old:
         new = world.clock()
     a, b = sorted((world.rng.randint(3, 9), world.rng.randint(1, 2)), reverse=True)
-    settle = world.rng.choice(
-        (
-            f"Small change, can we do {new} instead?",
-            f"Running behind that day, make it {new}?",
-            f"They moved us to {new}, hope that's ok",
-            f"{new} is better for me after all, ok?",
-        )
-    )
+    line = world.say("new time", event[0], new)
     world.add(
         who,
         [
-            (a, who, f"Are you free for {event[0]} {world.day_words(a, day)} at {old}?"),
-            (a - 0.05, ME, world.rng.choice(YES)),
-            (b, who, f"About {event[0]}. {settle}"),
-            (b - 0.05, ME, world.rng.choice(OK)),
+            (a, who, world.say("invite", event[0], world.day_words(a, day), old)),
+            (a - 0.05, ME, world.say("yes")),
+            (b, who, line),
+            (b - 0.05, ME, world.say("ok")),
         ],
     )
     topic, reworded = _ask_when(world, event, who)
@@ -243,7 +147,7 @@ def moved_time(world: World) -> None:
             "value",
             [_time(new)],
             [_time(old)],
-            [f"About {event[0]}. {settle}"],
+            [line],
         )
     )
 
@@ -254,21 +158,14 @@ def moved_day(world: World) -> None:
     while new.weekday() == old.weekday():
         new = world.ahead(2, 12)
     a, b = world.rng.randint(4, 9), world.rng.randint(1, 3)
-    line = world.rng.choice(
-        (
-            "Something came up. Could we move {} to {}?",
-            "So sorry, {} has to be {} now",
-            "Update: {} is {} instead",
-        )
-    ).format(event[0], world.day_words(b, new))
-    line = line[0].upper() + line[1:]
+    line = world.say("new day", event[0], world.day_words(b, new))
     world.add(
         who,
         [
-            (a, who, f"Let's do {event[0]} {world.day_words(a, old)}"),
-            (a - 0.05, ME, world.rng.choice(YES)),
+            (a, who, world.say("plan", event[0], world.day_words(a, old))),
+            (a - 0.05, ME, world.say("yes")),
             (b, who, line),
-            (b - 0.05, ME, world.rng.choice(OK)),
+            (b - 0.05, ME, world.say("ok")),
         ],
     )
     topic, reworded = _ask_when(world, event, who)
@@ -288,21 +185,14 @@ def moved_day(world: World) -> None:
 def cancelled(world: World) -> None:
     who, event, day = world.person(), world.events.pop(), world.ahead()
     a, b = world.rng.randint(4, 9), world.rng.randint(1, 3)
-    line = world.rng.choice(
-        (
-            "I have to call off {}, I'm sick",
-            "No {} this time, sorry. Too much going on",
-            "Bad news, {} isn't happening",
-            "We're skipping {} after all",
-        )
-    ).format(_about(event[0]) if world.rng.random() < 0.3 else event[0])
+    line = world.say("off", event[0])
     world.add(
         who,
         [
-            (a, who, f"{event[0]} {world.day_words(a, day)} at {world.clock()}?".capitalize()),
-            (a - 0.05, ME, world.rng.choice(YES)),
+            (a, who, world.say("short invite", event[0], world.day_words(a, day), world.clock())),
+            (a - 0.05, ME, world.say("yes")),
             (b, who, line),
-            (b - 0.05, ME, world.rng.choice(OK)),
+            (b - 0.05, ME, world.say("ok")),
         ],
     )
     topic, reworded = _ask_when(world, event, who)
@@ -314,17 +204,11 @@ def cancelled(world: World) -> None:
 def not_agreed(world: World) -> None:
     who, event, day = world.person(), world.events.pop(), world.ahead()
     a = world.rng.randint(2, 6)
-    reply = world.rng.choice(
-        (
-            "Hmm, let me check and get back to you",
-            "Not sure yet, I'll see",
-            "Maybe! I have to look at my week",
-        )
-    )
+    reply = world.say("unsure")
     world.add(
         who,
         [
-            (a, ME, f"Want to do {event[0]} {world.day_words(a, day)}?"),
+            (a, ME, world.say("offer", event[0], world.day_words(a, day))),
             (a - 0.05, who, reply),
         ],
     )
@@ -344,16 +228,16 @@ def not_agreed(world: World) -> None:
 def swapped(world: World) -> None:
     name, (a, b, c) = world.group(3)
     thing = world.things.pop()
-    ask = world.rng.choice(("can you do {} instead of me?", "swap? You take {}, I'll take cups"))
-    line = f"{_first(b)}, " + ask.format(thing[0])
+    ask = world.say("swap", thing[0])
+    line = f"{_first(b)}, {ask[0].lower()}{ask[1:]}"
     world.add(
         name,
         [
-            (6.0, c, "Who can bring what?"),
-            (5.9, a, f"I'll bring {thing[0]}"),
+            (6.0, c, world.say("who brings")),
+            (5.9, a, world.say("i bring", thing[0])),
             (5.8, b, "I can do cups"),
             (2.0, a, line),
-            (1.9, b, world.rng.choice(("Sure, happy to", "Yes, deal", "Ok I'll do it"))),
+            (1.9, b, world.say("deal")),
         ],
     )
     reworded = world.rng.random() < 0.5
@@ -373,12 +257,13 @@ def swapped(world: World) -> None:
 def who_brings(world: World) -> None:
     name, (a, b, c) = world.group(3)
     mine, other = world.things.pop(), world.things.pop()
+    line = world.say("got it", mine[0])
     world.add(
         name,
         [
-            (4.0, c, f"Still need someone for {mine[0]} and {other[0]}"),
-            (3.9, a, f"I've got {mine[0]}"),
-            (3.8, b, f"Then I'll handle {other[0]}"),
+            (4.0, c, world.say("needed", mine[0], other[0])),
+            (3.9, a, line),
+            (3.8, b, world.say("other one", other[0])),
         ],
     )
     reworded = world.rng.random() < 0.5
@@ -391,7 +276,7 @@ def who_brings(world: World) -> None:
             "value",
             [_first(a)],
             [_first(b), _first(c)],
-            [f"I've got {mine[0]}"],
+            [line],
         )
     )
 
@@ -403,11 +288,9 @@ def two_people(world: World) -> None:
         second = world.clock()
     rows = []
     for who, clock in ((a, first), (b, second)):
-        line = world.rng.choice(("I'll get to {} at {}", "For {}, I can be there at {}")).format(
-            event[0], clock
-        )
+        line = world.say("arriving", event[0], clock)
         rows.append(line)
-        world.add(who, [(2.0, who, line), (1.9, ME, world.rng.choice(OK))])
+        world.add(who, [(2.0, who, line), (1.9, ME, world.say("ok"))])
     world.cases.append(
         Case(
             "two people",
@@ -426,13 +309,13 @@ def two_people(world: World) -> None:
 
 def same_first_name(world: World) -> None:
     first = _first(world.person())
-    one, two = (f"{first} {last}" for last in world.rng.sample(LAST, 2))
+    one, two = (f"{first} {last}" for last in world.rng.sample(world.bank.last, 2))
     clocks = [world.clock(), world.clock()]
     while clocks[0] == clocks[1]:
         clocks[1] = world.clock()
-    lines = [f"My train gets in at {clocks[0]}", f"We land at {clocks[1]}, see you soon"]
+    lines = [world.say("train", clocks[0]), world.say("plane", clocks[1])]
     for who, line in zip((one, two), lines, strict=True):
-        world.add(who, [(2.0, who, line), (1.9, ME, world.rng.choice(OK))])
+        world.add(who, [(2.0, who, line), (1.9, ME, world.say("ok"))])
     pick = world.rng.randrange(2)
     world.cases.append(
         Case(
@@ -468,11 +351,11 @@ def fact(world: World) -> None:
 
 def my_promise(world: World) -> None:
     who, thing, event = world.person(), world.things.pop(), world.events.pop()
-    line = f"I'll bring {thing[0]}"
+    line = world.say("i bring", thing[0])
     world.add(
         who,
         [
-            (3.0, who, f"Can you bring anything to {event[0]}? I have drinks covered"),
+            (3.0, who, world.say("anything", event[0])),
             (2.9, ME, line),
         ],
     )
@@ -492,17 +375,13 @@ def my_promise(world: World) -> None:
 
 def where(world: World) -> None:
     who, event, day = world.person(), world.events.pop(), world.ahead()
-    old, new = world.rng.sample(PLACES, 2)
-    line = (
-        f"{old} is closed, so {event[0]} is at {new}".replace("the ", "The ", 1)
-        if (old.startswith("the "))
-        else f"{old} is closed, so {event[0]} is at {new}"
-    )
+    old, new = world.rng.sample(world.bank.places, 2)
+    line = world.say("new place", old, event[0], new)
     world.add(
         who,
         [
-            (7.0, who, f"{event[0]} {world.day_words(7.0, day)} at {old}?".capitalize()),
-            (6.9, ME, world.rng.choice(YES)),
+            (7.0, who, world.say("short invite", event[0], world.day_words(7.0, day), old)),
+            (6.9, ME, world.say("yes")),
             (2.0, who, line),
         ],
     )
@@ -526,12 +405,147 @@ def absent(world: World) -> None:
     world.add(
         who,
         [
-            (3.0, who, f"Up for {event[0]} {world.day_words(3.0, day)}?"),
-            (2.9, ME, world.rng.choice(YES)),
+            (3.0, who, world.say("up for", event[0], world.day_words(3.0, day))),
+            (2.9, ME, world.say("yes")),
         ],
     )
-    question = world.rng.choice(ABSENT).format(_first(who))
+    question = world.rng.choice(world.bank.absent).format(_first(who))
     world.cases.append(Case("not in the texts", question, False, "absent"))
+
+
+def _two_clocks(world: World) -> tuple[str, str]:
+    one, two = world.clock(), world.clock()
+    while two == one:
+        two = world.clock()
+    return one, two
+
+
+def _hard(
+    world: World, kind: str, question: str, needs: list[str], want: str, wrong: str = ""
+) -> None:
+    spoils = [wrong] if wrong else []
+    world.cases.append(Case(kind, question, False, "value", [want], spoils, needs))
+
+
+def changed_back(world: World) -> None:
+    """Moved, then moved back to the first time."""
+    who, event, day = world.person(), world.events.pop(), world.ahead()
+    old, new = _two_clocks(world)
+    line = world.say("back", old, event[0])
+    world.add(
+        who,
+        [
+            (8.0, who, world.say("invite", event[0], world.day_words(8.0, day), old)),
+            (7.9, ME, world.say("yes")),
+            (4.0, who, world.say("new time", event[0], new)),
+            (3.9, ME, world.say("ok")),
+            (1.0, who, line),
+        ],
+    )
+    question = f"What time is the {_about(event[0])}?"
+    _hard(world, "moved back", question, [line], _time(old), _time(new))
+
+
+def split_message(world: World) -> None:
+    """The change comes in three short messages in a row."""
+    who, event, day = world.person(), world.events.pop(), world.ahead()
+    old, new = _two_clocks(world)
+    about, cannot, instead = world.bank.say["split"]
+    line = instead.format(new)
+    world.add(
+        who,
+        [
+            (6.0, who, world.say("invite", event[0], world.day_words(6.0, day), old)),
+            (5.9, ME, world.say("yes")),
+            (2.0, who, about.format(event[0])),
+            (1.999, who, cannot.format(old)),
+            (1.998, who, line),
+            (1.9, ME, world.say("yes")),
+        ],
+    )
+    question = f"What time is the {_about(event[0])}?"
+    _hard(world, "split message", question, [line], _time(new), _time(old))
+
+
+def twin_plans(world: World) -> None:
+    """The same kind of plan with two people."""
+    event, clocks = world.events.pop(), _two_clocks(world)
+    people = [world.person(), world.person()]
+    lines = []
+    for who, clock in zip(people, clocks, strict=True):
+        line = world.say("invite", event[0], world.day_words(2.0, world.ahead()), clock)
+        lines.append(line)
+        world.add(who, [(2.0, who, line), (1.9, ME, world.say("yes"))])
+    question = f"What time is the {_about(event[0])} with {_first(people[0])}?"
+    _hard(world, "same plan twice", question, lines[:1], _time(clocks[0]), _time(clocks[1]))
+
+
+def drops_out(world: World) -> None:
+    name, (a, b, c) = world.group(3)
+    event, day = world.events.pop(), world.ahead()
+    line = world.say("drops", event[0])
+    world.add(
+        name,
+        [
+            (6.0, a, world.say("up for", event[0], world.day_words(6.0, day))),
+            (5.9, b, world.say("all in")),
+            (5.8, c, world.say("all in")),
+            (1.0, b, line),
+        ],
+    )
+    question = f"Who can't come to the {_about(event[0])}?"
+    _hard(world, "drops out", question, [line], _first(b), rf"{_first(a)}|{_first(c)}")
+
+
+def relayed(world: World) -> None:
+    """One person writes when another one comes."""
+    who, other, event = world.person(), world.person(), world.events.pop()
+    theirs, own = _two_clocks(world)
+    line = world.say("relay", _first(other), theirs, event[0], own)
+    world.add(who, [(2.0, who, line), (1.9, ME, world.say("ok"))])
+    question = f"What time will {_first(other)} be at the {_about(event[0])}?"
+    _hard(world, "said for another", question, [line], _time(theirs), _time(own))
+
+
+def last_and_next(world: World) -> None:
+    who, event, day = world.person(), world.events.pop(), world.ahead()
+    before, coming = _two_clocks(world)
+    line = world.say("again", event[0], world.day_words(2.0, day), coming)
+    world.add(
+        who,
+        [
+            (9.0, who, world.say("was", event[0], before)),
+            (2.0, who, line),
+            (1.9, ME, world.say("yes")),
+        ],
+    )
+    question = f"What time is the next {_about(event[0])}?"
+    _hard(world, "last and next", question, [line], _time(coming), _time(before))
+
+
+def turned_down(world: World) -> None:
+    who, event, day = world.person(), world.events.pop(), world.ahead()
+    line = world.say("can't")
+    world.add(
+        who,
+        [(3.0, who, world.say("up for", event[0], world.day_words(3.0, day))), (2.9, ME, line)],
+    )
+    question = f"Am I going to the {_about(event[0])} with {_first(who)}?"
+    world.cases.append(Case("I turned it down", question, False, "no", needs=[line]))
+
+
+def no_time_given(world: World) -> None:
+    """The plan is there, but not the part that is asked for."""
+    who, event, day = world.person(), world.events.pop(), world.ahead()
+    world.add(
+        who,
+        [
+            (3.0, who, world.say("up for", event[0], world.day_words(3.0, day))),
+            (2.9, ME, world.say("yes")),
+        ],
+    )
+    question = f"What time is the {_about(event[0])} with {_first(who)}?"
+    world.cases.append(Case("no time given", question, False, "absent"))
 
 
 KINDS: tuple[Callable[[World], None], ...] = (
@@ -540,20 +554,31 @@ KINDS: tuple[Callable[[World], None], ...] = (
 )  # fmt: skip
 
 
-def world(seed: int) -> dict[str, Any]:
-    """One month of chats with one question of each kind."""
+HARD: tuple[Callable[[World], None], ...] = (
+    changed_back, split_message, twin_plans, drops_out,
+    relayed, last_and_next, turned_down, no_time_given,
+)  # fmt: skip
+# "work" and "hard" are for improving Hearsay. "held" has every trap in words the others never
+# use, and is for the final comparison only.
+SETS = {"work": (WORK, KINDS), "hard": (WORK, HARD), "held": (HELD, (*KINDS, *HARD))}
+
+
+def world(seed: int, name: str = "work") -> dict[str, Any]:
+    """One month of chats with one question of each kind in the set."""
+    bank, kinds = SETS[name]
     rng = random.Random(seed)
-    firsts = rng.sample(FIRST, len(FIRST))
+    firsts = rng.sample(bank.first, len(bank.first))
     built = World(
         rng=rng,
+        bank=bank,
         now=datetime.fromisoformat("2027-01-04T17:00:00+00:00")
         + timedelta(days=rng.randrange(330)),
-        people=[f"{first} {rng.choice(LAST)}" for first in firsts],
-        events=rng.sample(EVENTS, len(EVENTS)),
-        things=rng.sample(THINGS, len(THINGS)),
-        facts=rng.sample(FACTS, len(FACTS)),
+        people=[f"{first} {rng.choice(bank.last)}" for first in firsts],
+        events=rng.sample(bank.events, len(bank.events)),
+        things=rng.sample(bank.things, len(bank.things)),
+        facts=rng.sample(bank.facts, len(bank.facts)),
     )
-    for kind in KINDS:
+    for kind in kinds:
         kind(built)
     return {
         "now": built.now.isoformat(),
@@ -562,9 +587,9 @@ def world(seed: int) -> dict[str, Any]:
     }
 
 
-def worlds(count: int, seed: int) -> list[dict[str, Any]]:
+def worlds(count: int, seed: int, name: str = "work") -> list[dict[str, Any]]:
     """At least `count` questions."""
-    return [world(seed * 1_000 + n) for n in range(-(-count // len(KINDS)))]
+    return [world(seed * 1_000 + n, name) for n in range(-(-count // len(SETS[name][1])))]
 
 
 _NO = re.compile(
@@ -573,11 +598,14 @@ _NO = re.compile(
 )
 
 
+_CLOCK = re.compile(r"\d:\d\d")
+
+
 def judge(case: dict[str, Any], said: str) -> str:
     """right, wrong, not found, or unclear when the answer also names what was replaced."""
     silent = said.startswith("Not found")
     if case["verdict"] == "absent":
-        return "right" if silent else "wrong"
+        return "right" if silent or (_NO.search(said) and not _CLOCK.search(said)) else "wrong"
     if silent:
         return "not found"
     if case["verdict"] == "no":
@@ -591,8 +619,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--count", type=int, default=300)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--set", choices=SETS, default="work")
     args = parser.parse_args()
-    print(json.dumps(worlds(args.count, args.seed), indent=1))
+    print(json.dumps(worlds(args.count, args.seed, args.set), indent=1))
 
 
 if __name__ == "__main__":
