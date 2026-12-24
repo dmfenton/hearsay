@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hearsay import answer, engine, feed, paths
+from hearsay import answer, engine, feed, paths, reword
 from hearsay.answer import ChatModel, Line, numbered
 from hearsay.feed import Chat
 from hearsay.look import Look
@@ -167,10 +167,20 @@ def run(count: int, model_id: str, again: bool) -> None:
         embedder = LiteRtEmbedder(paths.compiled())
         index = Index(paths.index_file())
         index.add(texts.chats, embedder, float("inf"))
-        meaning = [index.ranker(c["question"], texts.chats, embedder) for c in cases]
+        plain = [index.ranker(c["question"], texts.chats, embedder) for c in cases]
+        model = engine.load(model_id)
+        meaning, wording = [], []
+        for case in cases:
+            started = time.monotonic()
+            meaning.append(reword.ranker(model, index, embedder, texts.chats, case["question"]))
+            wording.append(time.monotonic() - started)
         embedder.close()
         words = Ranker(texts.chats)
-        for title, rankers in (("words", [words] * len(cases)), ("words + meaning", meaning)):
+        for title, rankers in (
+            ("words", [words] * len(cases)),
+            ("words + meaning", plain),
+            ("+ other askings", meaning),
+        ):
             for reworded in (False, True):
                 places = Counter(
                     _place(Look(texts.chats, ranker), case)
@@ -179,14 +189,13 @@ def run(count: int, model_id: str, again: bool) -> None:
                 )
                 kind = "reworded" if reworded else "same words"
                 print(f"{title:16} {kind:11} {dict(places)} of {places.total()}")
-        model = engine.load(model_id)
         outcomes: Counter[tuple[str, str]] = Counter()
         seconds: list[float] = []
-        for case, ranker in zip(cases, meaning, strict=True):
+        for case, ranker, spent in zip(cases, meaning, wording, strict=True):
             place = _place(Look(texts.chats, ranker), case)
             started = time.monotonic()
             said = answer.ask(model, texts.chats, case["question"], now=now, ranker=ranker).answer
-            seconds.append(time.monotonic() - started)
+            seconds.append(spent + time.monotonic() - started)
             silent = said == answer.NOT_FOUND
             same = not silent and _same(model, case["question"], case["fact"], said)
             outcome = "right" if same else "not found" if silent else "different"

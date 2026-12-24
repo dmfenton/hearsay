@@ -44,6 +44,19 @@ def test_the_search_model_is_gone_before_the_model_loads(mac):
     assert paths.index_file().exists()
 
 
+def test_a_question_in_other_words_is_asked_in_more_ways_first(mac, monkeypatch):
+    replies = ["Who lives at 82 Harbor?", json.dumps({"changes": "", "answer": "At 4."})]
+    embedder = Points("82 Harbor")
+    embedder.close = lambda: mac.append("search closed")
+    model = Scripted(replies)
+    model.close = lambda: mac.append("model closed")
+    monkeypatch.setattr(service, "LiteRtEmbedder", lambda _: embedder)
+    monkeypatch.setattr(engine, "load", lambda _: mac.append("model loaded") or model)
+    assert service.ask("Where did they settle down?")["answer"] == "At 4."
+    assert mac == ["model loaded", "search closed", "model closed"]
+    assert any("Who lives at 82 Harbor?" in text for text in embedder.seen)
+
+
 def test_without_the_search_model_words_still_answer(mac, monkeypatch):
     def absent(_):
         raise ModelUnavailable("LocalEntryNotFoundError")
