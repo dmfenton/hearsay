@@ -89,10 +89,12 @@ class TextTools:
     shown: list[tuple[Chat, list[int]]] = field(default_factory=list)
     # The question asks for a day or an hour.
     asks_when: bool = False
+    # Another way to rank than by words alone.
+    ranker: Ranker | None = None
 
     @cached_property
     def _rank(self) -> Ranker:
-        return Ranker(self.chats)
+        return self.ranker or Ranker(self.chats)
 
     def _chat(self, ident: object) -> Chat | None:
         return next((c for c in self.chats if c.id == ident), None)
