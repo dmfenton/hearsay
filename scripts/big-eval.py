@@ -36,11 +36,14 @@ from hearsay.model import DEFAULT_MODEL
 from hearsay.rank import Ranker
 
 
-def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any]) -> bool:
-    """Every message that settles the question is in the first excerpt or the second."""
+def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any], steps: int) -> bool:
+    """Every message that settles the question was in an excerpt the model read; it reads the
+    second one only when the first says nothing."""
     look = Look(chats, ranker)
+    read = 0
     for show in (look.first, look.second):
-        if show(case["question"]):
+        if read < steps and show(case["question"]):
+            read += 1
             text = "\n".join(c.messages[i].text for c, rows in look.shown for i in rows)
             if all(need in text for need in case["needs"]):
                 return True
@@ -117,7 +120,8 @@ def main() -> None:
     started = time.monotonic()
     for document, (now, chats), rankers in zip(documents, made, ranked, strict=True):
         for case, ranker in zip(document["cases"], rankers, strict=True):
-            said = answer.ask(model, chats, case["question"], now=now, ranker=ranker).answer
+            result = answer.ask(model, chats, case["question"], now=now, ranker=ranker)
+            said = result.answer
             row = {
                 "kind": case["kind"],
                 "question": case["question"],
@@ -125,7 +129,7 @@ def main() -> None:
                 "needs": case["needs"],
                 "answer": said,
                 "outcome": _judge(case, said),
-                "found": found(chats, ranker, case),
+                "found": found(chats, ranker, case, result.steps),
             }
             rows.append(row)
             if args.show and row["outcome"] != "right":
