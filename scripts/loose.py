@@ -111,6 +111,14 @@ LOOSE = (
           "Who is still going to {e} with {a}?", "{b}", "{c} (is|and)|and {c}"),
 )  # fmt: skip
 
+# Said about the plan in a busy chat before the exchange ends; none of it answers a question.
+MENTIONS = (
+    "need a nap before {e}", "what does one even wear to {e}", "told my cousin about {e}",
+    "{e} has its own playlist now", "remind me about {e} later", "my whole month is {e} apparently",
+    "somebody take photos at {e} pls", "{e} mood", "dreamt about {e} lol", "ok but {e} tho",
+    "that song will be stuck in my head till {e}", "is it weird to be nervous about {e}",
+)  # fmt: skip
+
 _YES_NO = re.compile(r"^(is|are|am|was|were|do|does|did|has|have|had|can|could|will)\b", re.I)
 _STRAY = re.compile(r"^\W*(yes|no)\b", re.I)
 _NO = re.compile(r"^\W*no\b|\b(cancel|call|scrap|not |off\b)|n['\u2019]t\b", re.I)
@@ -151,7 +159,7 @@ def _typed(rng: random.Random, text: str) -> str:
     return text.rstrip(".") if rng.random() < 0.5 else text
 
 
-def _world(seed: int, looses: Sequence[Loose], bank: Bank) -> dict[str, Any]:
+def _world(seed: int, looses: Sequence[Loose], bank: Bank, busy: bool) -> dict[str, Any]:
     rng = random.Random(seed)
     people = [f"{f} {rng.choice(bank.last)}" for f in rng.sample(bank.first, len(bank.first))]
     now = datetime.fromisoformat("2027-01-04T17:00:00+00:00") + timedelta(days=rng.randrange(330))
@@ -197,9 +205,17 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank) -> dict[str, Any]:
             days, sender = head.split()
             text = _typed(rng, text.format(**said))
             rows.append((float(days) - n * 0.004, who.get(sender, "Me"), text))
+        # Shown whole, the exchange settles it; my own last "ok!" adds nothing.
         needs = [text for _, _, text in rows]
+        if rows[-1][1] == "Me":
+            needs.pop()
         there = [*who.values(), "Me"]
-        for _ in range(rng.choice((6, 15, 40))):
+        if busy:
+            settled = min(days for days, _, _ in rows)
+            for mention in rng.sample(MENTIONS, 8):
+                text = _typed(rng, mention.format(e=plan))
+                rows.append((rng.uniform(settled + 0.1, 28), rng.choice(there), text))
+        for _ in range(rng.randint(300, 600) if busy else rng.choice((6, 15, 40))):
             chatter = _typed(rng, rng.choice(bank.chatter))
             rows.append((rng.uniform(0.1, 28), rng.choice(there), chatter))
         name = (
@@ -214,7 +230,6 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank) -> dict[str, Any]:
                 "verdict": "loose",
                 "want": [loose.want.format(**patterns)] if loose.want else [],
                 "wrong": [loose.wrong.format(**patterns)] if loose.wrong else [],
-                # Shown whole, the exchange settles it.
                 "needs": needs,
             }
         )
@@ -222,10 +237,16 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank) -> dict[str, Any]:
 
 
 def loose_worlds(
-    count: int, seed: int, looses: Sequence[Loose] = LOOSE, bank: Bank = WORK
+    count: int,
+    seed: int,
+    looses: Sequence[Loose] = LOOSE,
+    bank: Bank = WORK,
+    *,
+    busy: bool = False,
 ) -> list[dict[str, Any]]:
-    """At least `count` questions."""
+    """At least `count` questions; `busy` puts each in a chat of several hundred messages, where
+    the plan comes up often."""
     documents: list[dict[str, Any]] = []
     while sum(len(d["cases"]) for d in documents) < count:
-        documents.append(_world(seed * 1_000 + len(documents), looses, bank))
+        documents.append(_world(seed * 1_000 + len(documents), looses, bank, busy))
     return documents
