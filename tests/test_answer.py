@@ -138,7 +138,8 @@ def test_only_the_peeked_chat_that_answers_is_named(world):
     assert [c.name for c in result.chats] == ["Milo Pike"]
 
 
-def test_a_long_prompt_leaves_out_the_least_useful_messages(world):
+def test_a_long_prompt_leaves_out_the_least_useful_messages(world, monkeypatch):
+    monkeypatch.setattr(answer, "PROMPT_TOKENS", 1_000)
     now, _ = world
     rows = [
         [20 - n / 10, "Hana Sato", f"Long day number {n}, " + "so tired " * 15] for n in range(60)
@@ -210,7 +211,8 @@ def test_a_long_message_is_cut_to_the_part_about_the_question():
     assert part("a" * 500, stems("pipes"), 80) == "a" * 80
 
 
-def test_long_messages_are_shortened_before_any_is_left_out(world):
+def test_long_messages_are_shortened_before_any_is_left_out(world, monkeypatch):
+    monkeypatch.setattr(answer, "PROMPT_TOKENS", 1_000)
     now, _ = world
     text = "Long day number {}. " + "So very tired of all this rain. " * 6
     rows = [[20 - n / 10, "Hana Sato", text.format(n)] for n in range(20)]
@@ -227,7 +229,8 @@ def test_long_messages_are_shortened_before_any_is_left_out(world):
     assert model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS
 
 
-def test_the_best_matches_are_shortened_before_one_is_left_out(world):
+def test_the_best_matches_are_shortened_before_one_is_left_out(world, monkeypatch):
+    monkeypatch.setattr(answer, "PROMPT_TOKENS", 1_000)
     now, _ = world
     text = "The rain again, day {}. " + "We stayed in and it kept coming down. " * 12
     rows = [[20 - n / 10, "Hana Sato", text.format(n)] for n in range(40)]

@@ -27,9 +27,10 @@ TEXT_CHARS = 200
 # Characters of a long message among the best matches, and of any other when room is short.
 BEST_CHARS = 400
 SHORT_CHARS = 80
-# limit: LiteRT-LM reads a prompt 1,024 tokens at a time, and on an M2 each block takes about 2
-# seconds however full it is. This leaves room in the first for the marks around each turn.
-PROMPT_TOKENS = 1_000
+# limit: LiteRT-LM reads a prompt 1,024 tokens at a time, and on an M2 each block takes about 2 to
+# 4 seconds however full it is. This leaves room in the second for the marks around each turn. On
+# real texts one block answered 98 of 150 questions right and two 108.
+PROMPT_TOKENS = 2_000
 # More than most messages take, so that no more are left out than needed.
 LINE_TOKENS = 60
 
