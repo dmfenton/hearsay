@@ -292,9 +292,10 @@ def ask(
     *,
     now: datetime,
     ranker: Ranker | None = None,
+    second_look: bool = True,
 ) -> Answer:
     """From the chats that fit the question best; when they don't say, or the answer doesn't stand
-    up to a second look, from the next best."""
+    up to a second look, from the next best. Tests turn the second look off to score it apart."""
     look = Look(chats, ranker)
     system = prompt(question, f"{local(now):%A %B %-d, %Y}")
     answer, steps = NOT_FOUND, 0
@@ -310,7 +311,7 @@ def ask(
         if answer in ("", NOT_FOUND):
             continue
         said += [{"role": "assistant", "content": reply}, {"role": "user", "content": SECOND_LOOK}]
-        if stands(answer, model.chat(said, REPLY_TOKENS), user):
+        if not second_look or stands(answer, model.chat(said, REPLY_TOKENS), user):
             return Answer("answered", answer, _sources(look, answer), steps)
         answer = NOT_FOUND
     opened = tuple(look.opened.values())
