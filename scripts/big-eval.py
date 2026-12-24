@@ -1,6 +1,6 @@
 """Scores Hearsay on hundreds of made-up questions, by the kind of trap each one sets.
 
-    uv run python scripts/big-eval.py [--set work|hard|memory|near] [--count 300] [--show]
+    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose] [--count 300] [--show]
 
 For every miss it says whether search failed to find the message or the model misread it, since
 only the second kind could improve by training the model. The held sets are for the final comparison
@@ -10,6 +10,7 @@ of finished versions: they print totals only, so nobody tunes on it.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import time
 from collections import Counter
@@ -18,6 +19,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from loose import loose_judge, loose_worlds, stray_yes_no
+from loose_held import HELD_LOOSE
 from made_up import SETS, judge, worlds
 from made_up_words import HELD
 from near_miss import near_judge, near_worlds
@@ -43,6 +46,12 @@ def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any]) -> bool:
     return False
 
 
+def _judge(case: dict[str, Any], said: str) -> str:
+    if case["verdict"] == "loose":
+        return loose_judge(case, said)
+    return near_judge(case, said) if case.get("near") else judge(case, said)
+
+
 def report(rows: Sequence[dict[str, Any]]) -> None:
     columns = ("right", "unclear", "wrong", "not found")
     print(f"\n{'kind':26}{''.join(f'{c:>11}' for c in columns)}{'search missed':>15}")
@@ -55,6 +64,8 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
         print(f"{kind:26}{line}{missed:>15}   of {len(mine)}")
     bad = [r for r in rows if r["outcome"] in ("wrong", "not found")]
     print(f"\nmisses: {len(bad)}, of which search missed: {sum(not r['found'] for r in bad)}")
+    stray = sum(stray_yes_no(r["question"], r["answer"]) for r in rows)
+    print(f"open questions answered with a stray yes or no: {stray}")
     for reworded in (False, True):
         mine = [r for r in rows if r["reworded"] is reworded]
         right = sum(r["outcome"] == "right" for r in mine)
@@ -63,19 +74,29 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--set", choices=[*SETS, "near", "held-near"], default="work")
+    parser.add_argument(
+        "--set", choices=[*SETS, "near", "held-near", "loose", "held-loose"], default="work"
+    )
     parser.add_argument("--count", type=int, default=300)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--show", action="store_true", help="print every answer not right")
     parser.add_argument("--save", type=Path, help="write each question's outcome as JSON")
+    parser.add_argument("--cpu", action="store_true", help="for a machine with no Apple GPU")
     args = parser.parse_args()
+    if args.cpu:
+        lm: Any = importlib.import_module("litert_lm")
+        lm.Backend.GPU = lm.Backend.CPU
     if args.set.startswith("held") and (args.show or args.save):
         parser.error("the held set shows totals only")
     if args.set == "near":
         documents = near_worlds(args.count, args.seed)
     elif args.set == "held-near":
         documents = near_worlds(args.count, args.seed, HELD_NEAR, HELD)
+    elif args.set == "loose":
+        documents = loose_worlds(args.count, args.seed)
+    elif args.set == "held-loose":
+        documents = loose_worlds(args.count, args.seed, HELD_LOOSE, HELD)
     else:
         documents = worlds(args.count, args.seed, args.set)
     made = [synthetic(d) for d in documents]
@@ -99,7 +120,7 @@ def main() -> None:
                 "reworded": case["reworded"],
                 "needs": case["needs"],
                 "answer": said,
-                "outcome": (near_judge if case.get("near") else judge)(case, said),
+                "outcome": _judge(case, said),
                 "found": found(chats, ranker, case),
             }
             rows.append(row)
