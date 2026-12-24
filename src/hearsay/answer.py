@@ -18,7 +18,7 @@ from hearsay.catalog import local
 from hearsay.dates import notes
 from hearsay.feed import ME, Chat, Message, participants
 from hearsay.look import Look
-from hearsay.rank import Ranker
+from hearsay.rank import Ranker, stems
 
 # limit: tokens for one line of changes and an answer of two sentences.
 REPLY_TOKENS = 400
@@ -177,6 +177,22 @@ def read_answer(reply: str) -> str:
     return not_found(str(answer).strip()) if answer else ""
 
 
+def _sources(look: Look, answer: str) -> tuple[Chat, ...]:
+    """The chats opened, and one only peeked at when the answer fits its messages best. The names
+    leave the Mac with the answer, so the other peeks are not named."""
+    said = stems(answer)
+
+    def fit(chat: Chat) -> int:
+        rows = next((rows for c, rows in look.shown if c.id == chat.id), [])
+        return len(said & stems(" ".join(Line(chat, i).text for i in rows)))
+
+    opened = tuple(look.opened.values())
+    best = max(look.peeked, key=fit, default=None)
+    if best is None or fit(best) <= max(map(fit, opened), default=0):
+        return opened
+    return (*opened, best)
+
+
 def ask(
     model: ChatModel,
     chats: Sequence[Chat],
@@ -201,7 +217,7 @@ def ask(
         )
         answer = read_answer(reply)
         if answer not in ("", NOT_FOUND):
-            return Answer("answered", answer, tuple(look.opened.values()), steps)
+            return Answer("answered", answer, _sources(look, answer), steps)
     opened = tuple(look.opened.values())
     if answer == NOT_FOUND:
         return Answer("not_found", NOT_FOUND, opened, steps)

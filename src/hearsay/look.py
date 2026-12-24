@@ -28,6 +28,12 @@ LOOK_AFTER = 2
 # With several people named, at most this many chats and messages (a group and two people).
 PEOPLE_CHATS = 3
 PEOPLE_MESSAGES = 36
+# The best few messages of this many more chats are shown too, when a question names nobody: asked
+# in other words than the texts use, the right chat is often only third or fourth.
+PEEKS = 4
+PEEK_MESSAGES = 4
+# A chat this far below the best one is no peek.
+PEEK_FLOOR = 0.3
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d)?\s?[ap]m\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
@@ -45,6 +51,8 @@ class Look:
         self._chats = chats
         self._rank = ranker or Ranker(chats)
         self.opened: dict[str, Chat] = {}
+        # The last look showed only a few messages of these, so a second look may still open them.
+        self.peeked: list[Chat] = []
         # The chats and message indexes the last look showed.
         self.shown: list[tuple[Chat, list[int]]] = []
         # The question asks for a day or an hour.
@@ -63,7 +71,24 @@ class Look:
         if names:
             return self._people(names, topic)
         ranked = self._rank.best(topic, self._chats)
-        return bool(ranked) and self._show(_close(ranked), topic)
+        if not ranked:
+            return False
+        chosen = _close(ranked)
+        self._show(chosen, topic)
+        self._peek([s for s in ranked if s[1] not in chosen], topic, ranked[0][0])
+        return True
+
+    def _peek(self, rest: Sequence[tuple[float, Chat]], topic: frozenset[str], top: float) -> None:
+        """Add the best messages of the next chats to what is shown."""
+        for score, chat in rest[:PEEKS]:
+            if score < PEEK_FLOOR * top:
+                return
+            scores = self._rank.own(chat, topic)
+            best = max(range(len(scores)), key=lambda i: (scores[i], i))
+            first = max(0, best - LOOK_BEFORE)
+            rows = list(range(first, min(len(scores), first + PEEK_MESSAGES)))
+            self.peeked.append(chat)
+            self.shown.append((chat, rows))
 
     def second(self, question: str) -> bool:
         """Show chats not opened yet that match at least half of the question's topic."""
@@ -133,6 +158,7 @@ class Look:
     ) -> bool:
         """Excerpts of these chats, sharing one message limit."""
         self.opened |= {c.id: c for c in chats}
+        self.peeked = []
         self.shown = [(c, self._excerpt(c, topic, who, limit // len(chats))) for c in chats]
         return True
 

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 
 from hearsay import evaluate
 from hearsay.answer import Line
+from hearsay.feed import Chat, from_rows
 from hearsay.look import LOOK_MESSAGES, Look
 
 
@@ -83,3 +86,30 @@ def test_the_first_look_shows_the_answer(name):
         look.first(case["question"])
         for term in case.get("expect_all", []):
             assert term in _text(look).casefold(), case["question"]
+
+
+def _five_dinners() -> tuple[Chat, ...]:
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    rows = [
+        ("Ravi Sato", "Dinner dinner plans, dinner reservation booked"),
+        ("Greta Voss", "The dinner reservation is at the Blue Fig"),
+        ("Hugo Bell", "Lovely dinner yesterday"),
+    ]
+    return tuple(
+        Chat(f"c{n}", "imessage", who, from_rows([[3, who, text], [2, who, "Long day"]], now))
+        for n, (who, text) in enumerate(rows)
+    )
+
+
+def test_the_next_chats_are_peeked_at_and_can_still_be_opened():
+    chats = _five_dinners()
+    look = Look(chats)
+    assert look.first("When is the dinner reservation with music?")
+    assert {c.name for c in look.peeked} == {"Hugo Bell"}
+    assert "Lovely dinner" in _text(look) and "c2" not in look.opened
+
+
+def test_no_peeks_when_someone_is_named():
+    look = Look(_five_dinners())
+    assert look.first("Where is dinner with Greta?")
+    assert _names(look) == ["Greta Voss"] and not look.peeked
