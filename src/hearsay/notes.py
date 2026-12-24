@@ -70,19 +70,30 @@ class Note:
 
 @dataclass(frozen=True, slots=True)
 class Person:
-    """Who someone in a chat is to the owner."""
+    """Who someone is, as a chat tells it: often someone else's chat ("our plumber, Hugo")."""
 
     name: str
     called: tuple[str, ...]
     # "sister", "piano teacher": a word that fits after "my".
     relation: str
+    # Whose: another person's name, or "" for the owner.
+    whose: str
     sources: tuple[Source, ...]
 
     @property
     def line(self) -> str:
-        facts = [f"the owner's {self.relation}"] if self.relation else []
+        facts = [f"{self.whose or 'the owner'}'s {self.relation}"] if self.relation else []
         facts += [f"also called {' or '.join(self.called)}"] if self.called else []
         return f"{self.name}: {', '.join(facts)}."
+
+    def phrases(self) -> list[str]:
+        """How a question may put the relation, instead of the name."""
+        if not self.relation:
+            return []
+        if self.whose:
+            owners = dict.fromkeys((self.whose, self.whose.split()[0]))
+            return [f"{owner}'s {self.relation}" for owner in owners]
+        return [f"{word} {self.relation}" for word in ("my", "our", "the")]
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,8 +156,9 @@ class Memory:
             for called in person.called:
                 if not words(called) & names:
                     fits.setdefault(called.casefold(), set()).add(person.name)
-            if person.relation:
-                fits.setdefault(f"my {person.relation.casefold()}", set()).add(person.name)
+            for phrase in person.phrases():
+                fits.setdefault(phrase.casefold(), set()).add(person.name)
+        question = question.replace("\u2019", "'")
         # The longest first, so "my sister in law" is not read as "my sister".
         for phrase in sorted(fits, key=len, reverse=True):
             if len(fits[phrase]) == 1:
@@ -215,7 +227,9 @@ class Memory:
         by_id = {chat.id: chat for chat in chats}
         messages = [(by_id[ident], sorted(indexes)) for ident, indexes in rows.items()]
         spoken = {n for chat, _ in messages for n in (chat.name, *participants(chat))}
-        about = [p.line for p in self._people() if p.name in spoken]
+        asked = [p.line for p in self._people() if _word(p.name).search(question)]
+        about = [*asked, *(p.line for p in self._people() if p.name in spoken)]
+        about = list(dict.fromkeys(about))
         return Recalled(tuple(dict.fromkeys([*about[:SHOWN_NOTES], *lines])), messages)
 
 

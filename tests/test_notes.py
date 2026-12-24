@@ -48,7 +48,13 @@ def _note(**changed) -> dict:
     }
 
 
-NANA = {"name": "Ruth Lund", "called": "Nana", "relation": "grandmother", "from": [1]}
+NANA = {
+    "name": "Ruth Lund",
+    "called": "Nana",
+    "relation": "grandmother",
+    "whose": "Owner",
+    "from": [1],
+}
 
 
 def _remembered(*replies: str, chats=(RUTH,)) -> Memory:
@@ -125,6 +131,24 @@ def test_only_people_and_names_the_chat_holds_are_kept():
     stranger = {**NANA, "name": "Hugo Falk"}
     memory, tally = crawl(Scripted([_reply(people=(made_up, stranger))]), [RUTH], Memory())
     assert (memory.of(RUTH).people, tally.dropped) == ((), 2)
+
+
+def test_people_are_often_named_by_someone_else():
+    chat = _chat("Bea Marsh", (3, "Bea Marsh", "My roommate Hugo is in town. Our plumber is Ruth"))
+    hugo = _chat("Hugo Falk", (1, "Hugo Falk", "Train gets in at 4:20"))
+    found = (
+        {"name": "Hugo", "called": "", "relation": "roommate", "whose": "Bea Marsh", "from": [1]},
+        {"name": "Ruth", "called": "", "relation": "plumber", "whose": "Owner", "from": [1]},
+    )
+    chats = (RUTH, chat, hugo)
+    memory, _ = crawl(Scripted([_reply(), _reply(), _reply(people=found)]), chats, Memory())
+    assert [p.name for p in memory.of(chat).people] == ["Hugo Falk", "Ruth Lund"]
+    asked = "When does Bea\u2019s roommate get in?"
+    assert memory.question(asked, chats) == "When does Hugo Falk get in?"
+    assert memory.question("Is the plumber coming?", chats) == "Is Ruth Lund coming?"
+    model = Scripted([json.dumps({"changes": "", "answer": "At 4:20."})])
+    answer.ask(model, chats, asked, now=NOW, memory=memory)
+    assert "- Hugo Falk: Bea Marsh's roommate." in model.seen[0][1]["content"]
 
 
 def test_a_deleted_message_takes_the_notes_with_it():

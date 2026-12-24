@@ -1,6 +1,6 @@
 """Scores what notes add: the same made-up questions with and without them.
 
-    uv run python scripts/memory-eval.py [--set work|hard|...] [--count 120] [--notes FILE]
+    uv run python scripts/memory-eval.py [--set work|hard|memory] [--count 120] [--notes FILE]
 
 The answering model first reads every made-up chat and writes its notes (`hearsay.crawl`), which
 --notes keeps, so another run only answers. Then each arm answers the same questions:
@@ -59,7 +59,7 @@ def take_notes(
         started = time.monotonic()
         total: Counter[str] = Counter()
         for number in missing:
-            chats = before(made[number][1], documents[number].get("cut"))
+            chats = before(made[number][1], documents[number].get("notes_until"))
             memory, tally = crawl(model, chats, Memory())
             notes.save(memory, files[number], model_id)
             for name in ("calls", "messages", "kept", "dropped", "unreadable"):
