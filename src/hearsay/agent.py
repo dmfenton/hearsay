@@ -163,7 +163,7 @@ _TEXTS_SILENT = re.compile(
 )
 
 
-def _not_found(answer: str) -> str:
+def not_found(answer: str) -> str:
     if _NOT_FOUND.match(answer):
         return NOT_FOUND
     silent = _TEXTS_SILENT.match(answer.strip()) and ", but" not in answer
@@ -226,7 +226,7 @@ def ask(model: ChatModel, chats: Sequence[Chat], question: str, *, now: datetime
         if call is not None and call[0] != "answer":
             messages += _tool_turn(tools, call, seen)
             continue
-        answer = _not_found(_final(f"Answer: {call[1].get('answer', '')}" if call else reply))
+        answer = not_found(_final(f"Answer: {call[1].get('answer', '')}" if call else reply))
         missing = "Not found" in answer
         messages.append({"role": "assistant", "content": reply})
         # Before "not found" stands, code shows the next best chats once.

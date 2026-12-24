@@ -82,15 +82,15 @@ def test_system_prompt_has_no_message_text(world):
 
 
 def test_not_found_in_other_words_is_one_status():
-    assert agent._not_found("I could not find a car service appointment.") == agent.NOT_FOUND
-    assert agent._not_found("There is no mention of a car service.") == agent.NOT_FOUND
-    assert agent._not_found("Sunday at 1:15.") == "Sunday at 1:15."
+    assert agent.not_found("I could not find a car service appointment.") == agent.NOT_FOUND
+    assert agent.not_found("There is no mention of a car service.") == agent.NOT_FOUND
+    assert agent.not_found("Sunday at 1:15.") == "Sunday at 1:15."
 
 
 def test_silent_texts_are_not_found():
-    assert agent._not_found("The texts do not mention Hana's shoe size.") == agent.NOT_FOUND
+    assert agent.not_found("The texts do not mention Hana's shoe size.") == agent.NOT_FOUND
     kept = "The texts do not say when, but Omar said soon."
-    assert agent._not_found(kept) == kept
+    assert agent.not_found(kept) == kept
 
 
 def test_not_found_with_nothing_opened_ends_at_once(world):

@@ -85,6 +85,8 @@ class TextTools:
 
     chats: Sequence[Chat]
     opened: dict[str, Chat] = field(default_factory=dict)
+    # The chats and message indexes the last look showed.
+    shown: list[tuple[Chat, list[int]]] = field(default_factory=list)
     # The question asks for a day or an hour.
     asks_when: bool = False
 
@@ -265,9 +267,11 @@ class TextTools:
         """Excerpts of these chats, sharing one message limit."""
         topic = stems(" ".join(topic_words(about)))
         lines: list[str] = []
+        self.shown = []
         for chat in chats:
             self.opened[chat.id] = chat
             indexes = self._excerpt(chat, topic, who, limit // len(chats))
+            self.shown.append((chat, indexes))
             start = "from the first mention" if topic else "newest messages"
             lines.append(f"Chat {chat.name} with {people(chat)} (chat_id {chat.id}), {start}:")
             lines += _day_lines(chat, indexes)
