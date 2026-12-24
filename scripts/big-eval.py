@@ -1,6 +1,6 @@
 """Scores Hearsay on hundreds of made-up questions, by the kind of trap each one sets.
 
-    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose|by-hand] [--show]
+    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose|busy|by-hand] [--show]
 
 For every miss it says whether search failed to find the message or the model misread it, since
 only the second kind could improve by training the model. The held sets are for the final comparison
@@ -36,11 +36,14 @@ from hearsay.model import DEFAULT_MODEL
 from hearsay.rank import Ranker
 
 
-def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any]) -> bool:
-    """Every message that settles the question is in the first excerpt or the second."""
+def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any], steps: int) -> bool:
+    """Every message that settles the question was in an excerpt the model read; it reads the
+    second one only when the first says nothing."""
     look = Look(chats, ranker)
+    read = 0
     for show in (look.first, look.second):
-        if show(case["question"]):
+        if read < steps and show(case["question"]):
+            read += 1
             text = "\n".join(c.messages[i].text for c, rows in look.shown for i in rows)
             if all(need in text for need in case["needs"]):
                 return True
@@ -77,7 +80,7 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    names = [*SETS, "near", "held-near", "loose", "held-loose", "by-hand"]
+    names = [*SETS, "near", "held-near", "loose", "busy", "held-loose", "by-hand"]
     parser.add_argument("--set", choices=names, default="work")
     parser.add_argument("--count", type=int, default=300, help="by-hand always runs all 122")
     parser.add_argument("--seed", type=int, default=1)
@@ -95,8 +98,8 @@ def main() -> None:
         documents = near_worlds(args.count, args.seed)
     elif args.set == "held-near":
         documents = near_worlds(args.count, args.seed, HELD_NEAR, HELD)
-    elif args.set == "loose":
-        documents = loose_worlds(args.count, args.seed)
+    elif args.set in ("loose", "busy"):
+        documents = loose_worlds(args.count, args.seed, busy=args.set == "busy")
     elif args.set == "held-loose":
         documents = loose_worlds(args.count, args.seed, HELD_LOOSE, HELD)
     elif args.set == "by-hand":
@@ -117,7 +120,8 @@ def main() -> None:
     started = time.monotonic()
     for document, (now, chats), rankers in zip(documents, made, ranked, strict=True):
         for case, ranker in zip(document["cases"], rankers, strict=True):
-            said = answer.ask(model, chats, case["question"], now=now, ranker=ranker).answer
+            result = answer.ask(model, chats, case["question"], now=now, ranker=ranker)
+            said = result.answer
             row = {
                 "kind": case["kind"],
                 "question": case["question"],
@@ -125,7 +129,7 @@ def main() -> None:
                 "needs": case["needs"],
                 "answer": said,
                 "outcome": _judge(case, said),
-                "found": found(chats, ranker, case),
+                "found": found(chats, ranker, case, result.steps),
             }
             rows.append(row)
             if args.show and row["outcome"] != "right":
