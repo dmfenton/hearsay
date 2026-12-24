@@ -27,8 +27,13 @@ def export_file() -> Path:
     return support() / "texts.json"
 
 
-def prepared_file() -> Path:
-    """The model's saved read of the instructions and chat list."""
+def index_file() -> Path:
+    """What each of your last 30 days of messages is about, as numbers (owner-only)."""
+    return support() / "meaning.npz"
+
+
+def retired_file() -> Path:
+    """The model's saved read of its instructions, before 1.2.0; setup removes it."""
     return support() / "prepared.safetensors"
 
 

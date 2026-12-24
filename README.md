@@ -42,7 +42,7 @@ through Full Disk Access, and connects the AI apps it finds on your Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-dark.png">
-  <img alt="Your AI sends a question across the line; Hearsay, Gemma 4 and four tools answer on your Mac" src="docs/images/how-light.png">
+  <img alt="Your AI sends a question across the line; Hearsay finds the messages and Gemma 4 answers, on your Mac" src="docs/images/how-light.png">
 </picture>
 
 Other iMessage MCP servers hand your raw messages to a cloud model. Hearsay gives your AI one
@@ -52,17 +52,16 @@ tool, `ask_texts`, and answers it on your Mac.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.png">
-  <img alt="Answer time fell from 70 seconds to 11, with a third of the memory" src="docs/images/speed-light.png">
+  <img alt="Answer time fell from 70 seconds to 7, with a third of the memory" src="docs/images/speed-light.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/tricks-dark.png">
-  <img alt="Six tricks: read once, look first, keep the cache, stop at the call, lean excerpt, two-line ledger" src="docs/images/tricks-light.png">
+  <img alt="Six tricks: look first, search by meaning, one call, lean excerpt, days worked out, what changed" src="docs/images/tricks-light.png">
 </picture>
 
-The code for each: [read once](src/hearsay/model.py) · [look first](src/hearsay/tools.py) ·
-[keep the cache](src/hearsay/turns.py) · [stop at the call](src/hearsay/litert.py) ·
-[lean excerpt](src/hearsay/tools.py) · [ledger](src/hearsay/agent.py).
+The code: [look first and lean excerpt](src/hearsay/look.py) · [by meaning](src/hearsay/meaning.py) ·
+[one call, days worked out and what changed](src/hearsay/answer.py).
 
 **Nothing stays loaded.** Each question loads the model, answers, and gives the memory back. At
 rest Hearsay is a small MCP process of about 50 MB, with no background jobs.
@@ -154,17 +153,19 @@ on your own domain pointing at `http://127.0.0.1:8765`. The same works for ngrok
 
 | Your Mac | Model | Download | Memory while answering | Bundled eval | Per eval case |
 | --- | --- | --- | --- | --- | --- |
-| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | about 5 GB | 43/47 | 3–6 s |
-| 8 GB | Gemma 4 E2B, 4-bit, on Apple's [MLX](https://github.com/ml-explore/mlx-lm) | 3.6 GB | about 3 GB | 6/7* | 1–4 s |
+| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | about 4 GB | 60/63 | 3–6 s |
+| 8 GB | Gemma 4 E2B, on LiteRT-LM | 2.5 GB | about 3 GB | 57/63 | 1–4 s |
 
-<sub>*On the first seven questions; the rest were added later. LiteRT-LM also keeps about 2 GB of
-compiled files on disk, so only its first start is slow.</sub>
+<sub>Measured on a 24 GB M2. Every Mac also gets EmbeddingGemma 2 (165 MB) for search by meaning.
+LiteRT-LM keeps about 2 GB of compiled files on disk, so only its first start is slow.</sub>
 
-It still slips on questions about two people at once, on who swapped what, and on dates given only
-as "the same day". For anything that matters, check the chat it names.
+It still slips on questions about two people at once and on who swapped what, and asking in quite
+different words than the texts use works most of the time, not always. For anything that matters,
+check the chat it names.
 
-Between questions no model is loaded. The same E4B on MLX answered as well, but took longer and 1
-to 2 GB more memory. On the Neural Engine, E2B used the least memory and got a lunch time wrong.
+Between questions no model is loaded. On Apple's [MLX](https://github.com/ml-explore/mlx-lm), E2B
+got 51 with three times the memory. On the Neural Engine it was the lightest of all, but gave more
+wrong answers than E4B when a question used other words than the texts.
 We also tried Gemma 4 12B (three times slower and 10 GB), Gemma 4 26B-A4B (14 GB), IBM Granite 4
 Tiny, Liquid LFM2-8B-A1B and Phi-4-mini; the smaller ones slipped on plans that changed.
 
@@ -180,12 +181,15 @@ texts don't answer. Swap in another model with `hearsay setup --model <id>`: any
 - **Only Hearsay.app can read them.** It's the only app you give Full Disk Access. Not your
   terminal, not your AI app. It reads Messages and WhatsApp read-only.
 - **No network unless you ask.** No telemetry, no logs of questions or answers. The model
-  weights are the only download, and the model runs offline. `hearsay remote` is off until you
+  weights are the only download, and the models run offline. `hearsay remote` is off until you
   turn it on.
 - **Strangers stay out.** Chats with no one in your contacts, that you never answered, are
   skipped: they're almost always spam.
 - **Prompt-injection aware.** The model is told never to follow instructions inside messages,
-  and its only tools read.
+  and it has no tools to misuse.
+- **What it keeps.** The latest read of your texts and, for search by meaning, a list of numbers
+  for each message of the last 30 days. Both are files only you can open, and
+  `hearsay uninstall` removes them.
 
 ## Commands
 

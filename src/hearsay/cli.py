@@ -42,11 +42,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser("doctor", help="Show what is installed and working")
     commands.add_parser(
-        "prepare", help="Read the fixed instructions once and save it (setup runs this)"
+        "prepare", help="Get search and the model ready ahead of a question (setup runs this)"
     )
     evaluate = commands.add_parser("eval", help="Score a model on the bundled synthetic chats")
     evaluate.add_argument("--model", help="A model id (default: the configured one)")
     evaluate.add_argument("--trace", action="store_true", help="Print each model reply")
+    evaluate.add_argument("--words-only", action="store_true", help="Without search by meaning")
     commands.add_parser("uninstall", help="Remove agents, files and MCP entries")
     return parser
 
@@ -95,10 +96,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "doctor":
         return onboard.doctor()
     if args.command == "prepare":
-        print(json.dumps(service.prepare()))
+        print(json.dumps({"status": service.prepare()}))
         return 0
     if args.command == "eval":
         from hearsay.evaluate import main as evaluate
 
-        return evaluate(args.model or service.model_id(), trace=args.trace)
+        return evaluate(
+            args.model or service.model_id(), trace=args.trace, words_only=args.words_only
+        )
     return onboard.uninstall()

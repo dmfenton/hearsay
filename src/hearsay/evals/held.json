@@ -1,0 +1,157 @@
+{
+  "_about": "A fifth synthetic set, written before the smaller steps for Gemma 4 E2B and held back while they were tuned. Every person, place and message here is made up. Times are days before `now` (Sunday January 10, 2027).",
+  "now": "2027-01-10T15:00:00+00:00",
+  "chats": [
+    {
+      "name": "Greta Voss",
+      "messages": [
+        [8.0, "Greta Voss", "Sledding on Saturday the 16th? We could leave at 9"],
+        [7.9, "Me", "Yes! 9 works"],
+        [2.1, "Greta Voss", "No snow left on the hill. Ice skating instead, same day, 11am at Birch Pond"],
+        [2.0, "Me", "Even better"]
+      ]
+    },
+    {
+      "name": "Ruben Sato",
+      "messages": [
+        [6.0, "Ruben Sato", "I can drive you to the airport on the 14th"],
+        [5.9, "Me", "Thank you! My flight is at 1:50pm"],
+        [5.8, "Ruben Sato", "Then I'll pick you up at 11:15"],
+        [1.2, "Ruben Sato", "My car is in the shop, so I can't take you Thursday. So sorry"],
+        [1.1, "Me", "No worries, I'll book a cab"]
+      ]
+    },
+    {
+      "name": "Ivy Marlow, Dean Marlow",
+      "messages": [
+        [4.0, "Ivy Marlow", "Dinner at ours on Friday. Who is cooking what?"],
+        [3.9, "Dean Marlow", "I'll do the soup"],
+        [3.8, "Me", "I can make bread"],
+        [3.0, "Ivy Marlow", "Dean, your oven works and ours doesn't. Can you bake the bread, and we let our guest do the soup?"],
+        [2.9, "Dean Marlow", "Sure"],
+        [2.8, "Me", "Soup it is"]
+      ]
+    },
+    {
+      "name": "Quinn Abara",
+      "messages": [
+        [5.0, "Quinn Abara", "I'm at the Seaview until Tuesday, then moving to the Hotel Marigold, room 512"],
+        [4.9, "Me", "Fancy"],
+        [0.6, "Quinn Abara", "They gave me room 208 at the Marigold in the end"]
+      ]
+    },
+    {
+      "name": "Tilda Moss",
+      "messages": [
+        [3.0, "Tilda Moss", "Choir practice for me is Mondays at 6:30"],
+        [2.9, "Me", "My pottery class is Tuesdays at 7"]
+      ]
+    },
+    {
+      "name": "Abel Moss",
+      "messages": [
+        [2.5, "Abel Moss", "I've got chess club on Thursdays at 4"],
+        [2.4, "Me", "Nice"]
+      ]
+    },
+    {
+      "name": "Moss family",
+      "messages": [[1.0, "Me", "Happy new year all"]],
+      "filler": {
+        "days": 25, "hours": 2.3,
+        "people": ["Tilda Moss", "Abel Moss", "Me"],
+        "lines": [
+          "Who has the ladder?",
+          "Practice what you preach, Abel",
+          "Lovely evening",
+          "I left my hat at yours",
+          "The club sandwich there is huge",
+          "Call you later",
+          "Look at this sunset"
+        ]
+      }
+    },
+    {
+      "name": "Bright Smiles Vet",
+      "messages": [
+        [9.0, "Bright Smiles Vet", "Pepper is booked for Wednesday January 13 at 3:15 PM"],
+        [8.9, "Me", "Can we do a morning?"],
+        [8.8, "Bright Smiles Vet", "We have Friday January 15 at 8:20 AM. Does that work?"],
+        [8.7, "Me", "Perfect, please book it"]
+      ]
+    },
+    {
+      "name": "Noor Haddad",
+      "messages": [
+        [3.0, "Noor Haddad", "Could you lend me the drill this week?"],
+        [2.9, "Me", "Of course, come by"],
+        [0.9, "Noor Haddad", "Got the drill, thanks! I'll bring it back next Sunday"]
+      ]
+    },
+    {
+      "name": "Otto Lindqvist",
+      "messages": [
+        [4.0, "Otto Lindqvist", "Want to split a ski cabin in March? $340 each"],
+        [3.9, "Me", "Let me think about it"],
+        [2.0, "Otto Lindqvist", "Any decision on the cabin?"]
+      ]
+    },
+    {
+      "service": "whatsapp",
+      "name": "Fern Lane neighbours",
+      "messages": [
+        [12.0, "Hal Dorsey", "Street cleaning is on Tuesday January 19, move your cars by 7am"],
+        [1.6, "Wren Kapoor", "City moved the street cleaning to Thursday January 21. Cars out by 8am now"]
+      ],
+      "filler": {
+        "days": 26, "hours": 0.9,
+        "people": ["Hal Dorsey", "Wren Kapoor", "Me", "Sol Whitby", "June Tran"],
+        "lines": [
+          "Whose cat is that?",
+          "The street is so quiet today",
+          "Free chairs on the corner",
+          "Cleaning the garage finally",
+          "Did the bins go out?",
+          "Beautiful morning",
+          "Somebody's car alarm again",
+          "Thanks for the cookies!",
+          "Is the bakery open?",
+          "Packages at my door if you miss any"
+        ]
+      }
+    },
+    {
+      "name": "Celia Frost",
+      "messages": [
+        [2.0, "Celia Frost", "The recital is on the 22nd and the cast party is the same day at 8pm, at Studio Nine"],
+        [1.9, "Me", "I'll be at both"]
+      ]
+    },
+    {
+      "name": "Desmond Pike",
+      "messages": [
+        [6.0, "Desmond Pike", "The gym locker combo is 24-6-31"],
+        [1.0, "Desmond Pike", "They changed the lock: 15-9-40"],
+        [0.9, "Me", "Thx"]
+      ]
+    }
+  ],
+  "cases": [
+    {"question": "What are Greta and I doing on Saturday?", "expect_all": ["skating"], "expect_none": ["you are going sledding", "you are sledding"]},
+    {"question": "What time am I meeting Greta on Saturday?", "expect_all": ["11"], "expect_none": ["at 9"]},
+    {"question": "Is Ruben driving me to the airport?", "expect_any": ["no,", "no.", "can't", "cannot", "can not", "unable", "not able", "no longer"], "expect_none": ["yes"]},
+    {"question": "What time is my flight on Thursday?", "expect_all": ["1:50"]},
+    {"question": "What am I making for dinner at Ivy's?", "expect_all": ["soup"], "expect_none": ["you are making bread", "you are making the bread", "you are bringing bread"]},
+    {"question": "Which hotel room is Quinn in at the Marigold?", "expect_all": ["208"]},
+    {"question": "When do Tilda and Abel have practice and chess club?", "expect_all": ["monday", "thursday"], "expect_none": ["tuesday"]},
+    {"question": "When is Pepper's vet appointment?", "expect_all": ["15", "8:20"]},
+    {"question": "Does Noor still need to pick up the drill?", "expect_any": ["no,", "no.", "already", "got the drill", "has the drill"], "expect_none": ["yes"]},
+    {"question": "When will Noor return my drill?", "expect_all": ["17"]},
+    {"question": "Did I agree to share the ski cabin with Otto?", "expect_any": ["no,", "no.", "not ", "haven't", "hasn't", "didn't", "no decision", "undecided"], "expect_none": ["yes"]},
+    {"question": "When is the street cleaning?", "expect_all": ["21"]},
+    {"question": "When and where is Celia's cast party?", "expect_all": ["22", "8", "studio nine"]},
+    {"question": "What's the gym locker combination?", "expect_all": ["15-9-40"]},
+    {"question": "What is Desmond's birthday?", "expect_any": ["not found", "not mention", "don't mention"]},
+    {"question": "What did the plumber charge?", "expect_any": ["not found", "not mention", "don't mention"]}
+  ]
+}

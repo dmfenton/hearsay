@@ -5,16 +5,23 @@ from __future__ import annotations
 import fcntl
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from hearsay import agent, engine, feed, paths
+from hearsay import answer, engine, feed, paths
+from hearsay.meaning import Index, LiteRtEmbedder
 from hearsay.model import DEFAULT_MODEL, RETIRED_PICKS, ModelUnavailable
+from hearsay.rank import Ranker
 
 # A question, not a pasted document.
 QUESTION_CHARS = 500
+# limit: how long one question may spend on messages not embedded yet, about 300 of them. The
+# newest go first; the rest wait for the next question and are found by their words until then.
+EMBED_SECONDS = 10.0
+# Setup saves the vectors this often, so stopping it loses little.
+SAVE_EVERY_SECONDS = 30.0
 
 
 class InputError(ValueError):
@@ -57,21 +64,50 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
         raise InputError("days_out_of_range")
     started = time.monotonic()
     now = datetime.now(UTC)
-    # The helper's fresh read of the texts (several seconds) runs while the model loads.
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    # The helper's fresh read of the texts (several seconds) runs while the search model loads.
+    with ThreadPoolExecutor(max_workers=1) as pool, one_model(wait=True):
         reading = pool.submit(feed.load, days=days, now=now)
-        with one_model(wait=True):
-            try:
-                model = engine.load(model_id(), paths.prepared_file(), agent.PREFIX)
-            except ModelUnavailable as error:
-                return {"status": "model_unavailable", "reason": str(error)}
+        embedder = _embedder()
+        try:
             texts = reading.result()
             if texts.state == "unavailable":
                 return {"status": "texts_unavailable", "sources": dict(texts.sources)}
-            result = agent.ask(model, texts.chats, question, now=now)
+            ranker = _ranker(embedder, texts, question, whole=days == feed.MAX_DAYS)
+        finally:
+            # Closed before the answering model loads, so their memory never adds up.
+            if embedder is not None:
+                embedder.close()
+        try:
+            model = engine.load(model_id())
+        except ModelUnavailable as error:
+            return {"status": "model_unavailable", "reason": str(error)}
+        try:
+            result = answer.ask(model, texts.chats, question, now=now, ranker=ranker)
+        finally:
             model.close()
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
+
+
+def _embedder() -> LiteRtEmbedder | None:
+    """None until setup has downloaded it: then words alone find the messages."""
+    try:
+        return LiteRtEmbedder(paths.compiled())
+    except ModelUnavailable:
+        return None
+
+
+def _ranker(
+    embedder: LiteRtEmbedder | None, texts: feed.Feed, question: str, *, whole: bool
+) -> Ranker | None:
+    if embedder is None:
+        return None
+    index = Index(paths.index_file())
+    index.add(texts.chats, embedder, EMBED_SECONDS)
+    if whole:  # a question about fewer days must not drop the older ones
+        index.keep_only(texts.chats)
+    index.save()
+    return index.ranker(question, texts.chats, embedder)
 
 
 @contextmanager
@@ -90,15 +126,28 @@ def one_model(wait: bool) -> Iterator[bool]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def prepare() -> dict[str, object]:
-    """Have the model read its fixed instructions once and keep that work on disk, so every
-    question starts there. Setup runs it; the first question after an upgrade does it too.
-    Nothing runs in the background: between questions Hearsay holds no model in memory."""
+def prepare(progress: Callable[[int], None] = lambda left: None) -> str:
+    """The slow first times, done once by setup: embed the last 30 days of messages, and have
+    LiteRT-LM compile the answering model for this Mac. Returns a short status."""
     with one_model(wait=True):
+        embedder = _embedder()
+        if embedder is None:
+            return "model_unavailable"
         try:
-            model = engine.load(model_id(), paths.prepared_file(), agent.PREFIX)
-        except ModelUnavailable as error:
-            return {"status": "model_unavailable", "reason": str(error)}
-        changed = model.prepare()
-        model.close()
-    return {"status": "prepared" if changed else "unchanged"}
+            texts = feed.load()
+            if texts.state == "unavailable":
+                return "texts_unavailable"
+            index = Index(paths.index_file())
+            index.keep_only(texts.chats)
+            left = 1
+            while left:
+                left = index.add(texts.chats, embedder, SAVE_EVERY_SECONDS)
+                index.save()
+                progress(left)
+        finally:
+            embedder.close()
+        try:
+            engine.load(model_id()).close()
+        except ModelUnavailable:
+            return "model_unavailable"
+    return "prepared"
