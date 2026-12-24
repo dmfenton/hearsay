@@ -257,8 +257,16 @@ def prompt(model: ChatModel, look: Look, question: str, now: datetime) -> list[d
     def shorten(chat: Chat, index: int) -> None:
         chars[chat.id, index] = SHORT_CHARS
 
-    steps = [(shorten, *found) for found in order[:-BEST]]
-    steps += [(look.leave_out, *found) for found in order[:-1]]
+    def usual(chat: Chat, index: int) -> None:
+        chars[chat.id, index] = TEXT_CHARS
+
+    # The best matches are shortened too before any of them is left out.
+    others, matches = order[:-BEST], order[-BEST:]
+    steps = [(shorten, *found) for found in others]
+    steps += [(usual, *found) for found in matches]
+    steps += [(look.leave_out, *found) for found in others]
+    steps += [(shorten, *found) for found in matches]
+    steps += [(look.leave_out, *found) for found in matches[:-1]]
     while True:
         lines = [
             Line(chat, i, chars[chat.id, i], look.topic) for chat, rows in look.shown for i in rows
