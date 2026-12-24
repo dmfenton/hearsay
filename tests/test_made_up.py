@@ -3,6 +3,7 @@ answered from them."""
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -11,7 +12,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
 from made_up import SETS, judge, worlds  # noqa: E402
-from made_up_words import HELD, WORK  # noqa: E402
+from made_up_words import HELD, WORK, Bank  # noqa: E402
+from near_miss import NEAR, near_judge, near_worlds  # noqa: E402
+from near_miss_held import HELD_NEAR  # noqa: E402
 
 from hearsay.evaluate import synthetic  # noqa: E402
 
@@ -56,3 +59,22 @@ def test_the_held_back_words_are_not_in_the_others() -> None:
     assert HELD.say.keys() == WORK.say.keys()
     for what, ways in HELD.say.items():
         assert not set(ways) & set(WORK.say[what])
+
+
+@pytest.mark.parametrize("nears,bank", [(NEAR, WORK), (HELD_NEAR, HELD)])
+def test_a_near_miss_control_is_answered_by_its_chats(nears: tuple, bank: Bank) -> None:
+    for document in near_worlds(60, 5, nears, bank):
+        texts = "\n".join(text for chat in document["chats"] for _, _, text in chat["messages"])
+        people = {name for chat in document["chats"] for _, name, _ in chat["messages"]}
+        for case in document["cases"]:
+            assert "{" not in case["question"]
+            if case["verdict"] == "value":
+                found = re.search(case["want"][0], texts + " ".join(people), re.IGNORECASE)
+                assert found, case["question"]
+
+
+def test_the_near_judge_wants_what_is_missing_said() -> None:
+    case = {"verdict": "absent"}
+    assert near_judge(case, "Not found in the texts.") == "right"
+    assert near_judge(case, "Greta did not say why.") == "right"
+    assert near_judge(case, "Because the coffee machine is broken.") == "wrong"
