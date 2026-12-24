@@ -1,6 +1,6 @@
 """Scores Hearsay on hundreds of made-up questions, by the kind of trap each one sets.
 
-    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose|by-hand] [--show]
+    uv run python scripts/big-eval.py [--set work|hard|memory|near|loose|busy|by-hand] [--show]
 
 For every miss it says whether search failed to find the message or the model misread it, since
 only the second kind could improve by training the model. The held sets are for the final comparison
@@ -80,7 +80,7 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    names = [*SETS, "near", "held-near", "loose", "held-loose", "by-hand"]
+    names = [*SETS, "near", "held-near", "loose", "busy", "held-loose", "by-hand"]
     parser.add_argument("--set", choices=names, default="work")
     parser.add_argument("--count", type=int, default=300, help="by-hand always runs all 122")
     parser.add_argument("--seed", type=int, default=1)
@@ -98,8 +98,8 @@ def main() -> None:
         documents = near_worlds(args.count, args.seed)
     elif args.set == "held-near":
         documents = near_worlds(args.count, args.seed, HELD_NEAR, HELD)
-    elif args.set == "loose":
-        documents = loose_worlds(args.count, args.seed)
+    elif args.set in ("loose", "busy"):
+        documents = loose_worlds(args.count, args.seed, busy=args.set == "busy")
     elif args.set == "held-loose":
         documents = loose_worlds(args.count, args.seed, HELD_LOOSE, HELD)
     elif args.set == "by-hand":
