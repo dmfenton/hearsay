@@ -11,6 +11,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
+from loose import LOOSE, loose_judge, loose_worlds, stray_yes_no  # noqa: E402
+from loose_held import HELD_LOOSE  # noqa: E402
 from made_up import SETS, judge, worlds  # noqa: E402
 from made_up_words import HELD, WORK, Bank  # noqa: E402
 from near_miss import NEAR, near_judge, near_worlds  # noqa: E402
@@ -78,3 +80,24 @@ def test_the_near_judge_wants_what_is_missing_said() -> None:
     assert near_judge(case, "Not found in the texts.") == "right"
     assert near_judge(case, "Greta did not say why.") == "right"
     assert near_judge(case, "Because the coffee machine is broken.") == "wrong"
+
+
+@pytest.mark.parametrize("looses,bank", [(LOOSE, WORK), (HELD_LOOSE, HELD)])
+def test_loose_questions_are_filled_in_and_settled_by_their_chats(
+    looses: tuple, bank: Bank
+) -> None:
+    for document in loose_worlds(80, 5, looses, bank):
+        _, chats = synthetic(document)
+        texts = {m.text for chat in chats for m in chat.messages}
+        for case in document["cases"]:
+            assert "{" not in case["question"]
+            assert set(case["needs"]) <= texts
+
+
+def test_the_loose_judge() -> None:
+    case = {"want": [r"\b7:20\b"], "wrong": []}
+    assert loose_judge(case, "You meet Petra at 7:20.") == "right"
+    assert loose_judge(case, "You meet Petra at 6:20.") == "wrong"
+    assert loose_judge({"want": [], "wrong": []}, "No, it was scrapped.") == "right"
+    assert stray_yes_no("Who can't come?", "Yes, Greta can't come.")
+    assert not stray_yes_no("Is it on?", "Yes, it is.")
