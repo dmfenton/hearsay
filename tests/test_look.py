@@ -157,6 +157,16 @@ def _spread_out(*rows: tuple[str, str]) -> tuple[Chat, ...]:
             ],
             "6:45",
         ),
+        (
+            "What time is Sparky getting to brunch?",
+            [
+                ("Milo Pike", "Everyone at work calls Elin Sparky"),
+                ("Elin Holm", "For brunch, I can be there at 6:45"),
+                ("Greta Voss", "You know Silas goes by Sparky now?"),
+                ("Silas Kemp", "For the hike, I can be there at 3:30"),
+            ],
+            "calls Elin Sparky",
+        ),
     ],
 )
 def test_facts_in_two_chats_are_shown_together(question, rows, answer):

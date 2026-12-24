@@ -108,19 +108,28 @@ class Look:
     def _follow(self, question: str, topic: frozenset[str]) -> None:
         """When the best message names someone the question doesn't ("we found an electrician,
         Desmond"), the answer may be in that person's own chat."""
-        source = self._naming(question) or self._best_shown(topic)
-        if source is None:
+        best = self._best_shown(topic)
+        sources = self._naming(question) or ([best] if best else [])
+        # Two people can share a nickname: the one whose own chat is about the topic is meant.
+        found = [
+            (self._rank.chat(theirs, topic), chat.messages[index].at, chat, index, theirs, name)
+            for chat, index in sources
+            for theirs, name in self._people_in(chat.messages[index].text, question)
+        ]
+        if not found:
             return
-        chat, index = source
+        _, _, chat, index, theirs, name = max(found, key=lambda f: f[:2])
         if not any(c.id == chat.id and index in rows for c, rows in self.shown):
             self._add_peek(chat, self._around(chat, index))
-        for name in _CAPITALIZED.findall(chat.messages[index].text):
-            if name in question or not self._names_someone(name):
-                continue
-            theirs = min(named(self._chats, name), key=lambda c: len(participants(c)))
-            if theirs.id not in self._seen():
-                self._add_peek(theirs, self._few(theirs, topic, name))
-            return
+        if theirs.id not in self._seen():
+            self._add_peek(theirs, self._few(theirs, topic, name))
+
+    def _people_in(self, text: str, question: str) -> list[tuple[Chat, str]]:
+        """The first person a message names and the question doesn't, with their closest chat."""
+        for name in _CAPITALIZED.findall(text):
+            if name not in question and self._names_someone(name):
+                return [(min(named(self._chats, name), key=lambda c: len(participants(c))), name)]
+        return []
 
     def _few(self, chat: Chat, topic: frozenset[str], who: str) -> Sequence[int]:
         """The best messages of someone the question doesn't name, or when that is about nothing in
@@ -131,8 +140,8 @@ class Look:
             return self._around(chat, top)
         return self._scheduled(chat, who, PEEK_MESSAGES)
 
-    def _naming(self, question: str) -> tuple[Chat, int] | None:
-        """The newest message with a name from the question that is nobody's in the chats, such as
+    def _naming(self, question: str) -> list[tuple[Chat, int]]:
+        """The messages with a name from the question that is nobody's in the chats, such as
         a nickname: "everyone calls Elin Sparky"."""
         others = question.split()[1:]
         unknown = {
@@ -141,18 +150,13 @@ class Look:
             if word.casefold() not in ASKING and not self._names_someone(word)
         }
         if not unknown:
-            return None
-        return max(
-            (
-                (chat, index)
-                for chat in self._chats
-                for index, message in enumerate(chat.messages)
-                if unknown & words(message.text)
-                and any(self._names_someone(w) for w in _CAPITALIZED.findall(message.text))
-            ),
-            key=lambda found: found[0].messages[found[1]].at,
-            default=None,
-        )
+            return []
+        return [
+            (chat, index)
+            for chat in self._chats
+            for index, message in enumerate(chat.messages)
+            if unknown & words(message.text)
+        ]
 
     def _best_shown(self, topic: frozenset[str]) -> tuple[Chat, int] | None:
         scored = [
