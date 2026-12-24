@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from hearsay.feed import Chat, from_rows
-from hearsay.look import LOOK_MESSAGES, Look
+from hearsay.look import BUSY_ROOM, LOOK_MESSAGES, Look
 from hearsay.meaning import SIZE, Index, MeaningRanker, passages
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
@@ -139,7 +139,7 @@ def test_a_change_that_does_not_name_the_plan_is_found_in_a_busy_chat():
         assert look.first(question)
         rows = look.shown[0][1]
         text = " ".join(chats[0].messages[i].text for i in rows)
-        assert ("an hour later" in text) is found and len(rows) <= LOOK_MESSAGES
+        assert ("an hour later" in text) is found and len(rows) <= LOOK_MESSAGES * BUSY_ROOM
         assert "4:10" in text
 
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from datetime import timedelta
 from itertools import islice
 
 from hearsay.catalog import named, words
@@ -35,13 +34,11 @@ PEEKS = 4
 PEEK_MESSAGES = 4
 # A chat this far below the best one is no peek.
 PEEK_FLOOR = 0.3
-# Messages this close together are one burst of conversation, up to a number of them.
-BURST_GAP = timedelta(minutes=20)
-BURST_MESSAGES = 8
-# In a chat too long to show whole, the newest messages always kept.
+# A chat too long to show whole gets this many times its share, since what changes a plan there
+# often doesn't name it and has to be picked out by its sound.
+BUSY_ROOM = 2
+# The newest messages always kept there.
 BUSY_NEWEST = 4
-# How much a match with the question counts beside sounding like a plan.
-BUSY_TOPIC = 0.5
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
@@ -283,7 +280,7 @@ class Look:
         end = len(chat.messages)
         plans = self._rank.plans(chat)
         if limit < end and best > 0 and any(plans):
-            return self._bursts(chat, scores, plans, limit)
+            return self._plan_talk(chat, scores, plans, limit * BUSY_ROOM)
         # Without the boost for who wrote it, which would make a word in passing a mention.
         plain = max(self._rank.own(chat, topic), default=0.0)
         if self._asks_when and plain < self._rank.whole(topic) / 2:
@@ -309,31 +306,23 @@ class Look:
         return sorted(kept)
 
     @staticmethod
-    def _bursts(
+    def _plan_talk(
         chat: Chat, scores: Sequence[float], plans: Sequence[float], limit: int
     ) -> list[int]:
-        """Whole bursts of a long chat: the best match, then those that sound most like a plan. What
-        changes one often doesn't name it ("ugh stuck at work, can we make it an hour later")."""
+        """From a long chat: the best match, then the messages that match or sound most like a plan,
+        each with the reply to it. What changes a plan often doesn't name it ("ugh stuck at work,
+        can we make it an hour later")."""
         messages, best = chat.messages, max(scores)
-        bursts: list[list[int]] = []
-        for i, message in enumerate(messages):
-            near = i > 0 and message.at - messages[i - 1].at < BURST_GAP
-            if near and len(bursts[-1]) < BURST_MESSAGES:
-                bursts[-1].append(i)
-            else:
-                bursts.append([i])
-        top = max(range(len(scores)), key=lambda i: (scores[i], i))
 
-        def worth(burst: list[int]) -> tuple[bool, float]:
-            topic = max(scores[i] for i in burst) / best
-            # A question, its answer and one more; divided so that a sure pair counts as about 1.
-            plan = sum(sorted((plans[i] for i in burst), reverse=True)[:3]) / 1.6
-            days = (messages[-1].at - messages[burst[-1]].at).total_seconds() / 86_400
+        def worth(index: int) -> tuple[bool, float]:
+            days = (messages[-1].at - messages[index].at).total_seconds() / 86_400
             fresh = 1 - AGE_DISCOUNT * min(days / 30, 1)
-            return top in burst, (BUSY_TOPIC * topic + plan) * fresh
+            return index == top, (scores[index] / best + plans[index]) * fresh
 
-        kept = set(range(len(messages) - BUSY_NEWEST, len(messages)))
-        for burst in sorted(bursts, key=worth, reverse=True):
-            if len(kept | set(burst)) <= limit:
-                kept |= set(burst)
+        top = max(range(len(scores)), key=lambda i: (scores[i], i))
+        kept = set(range(max(0, len(messages) - BUSY_NEWEST), len(messages)))
+        for index in sorted(range(len(messages)), key=worth, reverse=True):
+            pair = {index, min(index + 1, len(messages) - 1)}
+            if len(kept | pair) <= limit:
+                kept |= pair
         return sorted(kept)
