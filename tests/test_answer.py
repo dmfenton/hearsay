@@ -6,7 +6,7 @@ from dataclasses import replace
 from conftest import Scripted
 
 from hearsay import answer, evaluate
-from hearsay.answer import NOT_FOUND, Line, not_found, read_answer
+from hearsay.answer import NOT_FOUND, Line, not_found, read_answer, stands
 from hearsay.feed import Chat, from_rows
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
@@ -51,6 +51,16 @@ def test_an_answer_that_falls_at_the_second_look_is_not_given(world):
     assert (result.status, result.answer) == ("not_found", NOT_FOUND)
     kept = answer.ask(Scripted([_reply("At 1:15."), "not JSON"]), only, LUNCH, now=now)
     assert kept.answer == "At 1:15."
+
+
+def test_a_no_stands_on_words_somebody_wrote():
+    shown = "1. Milo Holm: Gotta scrap the first one, second is good"
+    again = '{"asked": "is it on", "words": "gotta scrap the first one", "given": "no"}'
+    assert stands("No, Milo scrapped it.", again, shown)
+    assert not stands("Yes, it is on.", again, shown)
+    assert not stands(
+        "No, he never said.", again.replace("gotta scrap the first one", "none"), shown
+    )
 
 
 def test_nothing_that_matches_needs_no_model(world):

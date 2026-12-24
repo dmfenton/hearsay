@@ -63,6 +63,7 @@ _YES_NO = re.compile(
     r"^\W*(is|are|am|was|were|do|does|did|has|have|had|will|would|can|could|should)\b",
     re.IGNORECASE,
 )
+_NO = re.compile(r"^\W*no\b", re.IGNORECASE)
 _WHO = re.compile(r"^\W*who\b", re.IGNORECASE)
 
 
@@ -254,9 +255,18 @@ def read_answer(reply: str) -> str:
     return not_found(str(answer).strip()) if answer else ""
 
 
-def stands(reply: str) -> bool:
-    """What the second look says of an answer; one that can't be read changes nothing."""
-    return str(_fields(reply).get("given", "yes")).casefold() != "no"
+def _plain(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def stands(answer: str, second: str, shown: str) -> bool:
+    """What the second look says of an answer; one that can't be read changes nothing. After "No,
+    it was called off" the model often says no again, so there the copied words decide."""
+    fields = _fields(second)
+    if str(fields.get("given", "yes")).casefold() != "no":
+        return True
+    words = _plain(str(fields.get("words") or ""))
+    return bool(_NO.match(answer)) and words not in ("", "none") and words in _plain(shown)
 
 
 def ask(
@@ -284,7 +294,7 @@ def ask(
         if answer in ("", NOT_FOUND):
             continue
         said += [{"role": "assistant", "content": reply}, {"role": "user", "content": SECOND_LOOK}]
-        if stands(model.chat(said, REPLY_TOKENS)):
+        if stands(answer, model.chat(said, REPLY_TOKENS), user):
             return Answer("answered", answer, tuple(look.opened.values()), steps)
         answer = NOT_FOUND
     opened = tuple(look.opened.values())
