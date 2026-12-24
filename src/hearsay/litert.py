@@ -56,6 +56,8 @@ class LiteRtModel:
             raise ModelUnavailable(type(error).__name__) from error
         self._conversation: Any = None
         self._seen: list[Message] = []
+        # Tokens the model may think for before each reply; 0 leaves thinking off.
+        self.thinking = 0
 
     def prepare(self) -> bool:
         """LiteRT-LM can't save a read prompt to disk, so there is nothing to prepare."""
@@ -79,14 +81,23 @@ class LiteRtModel:
             # Always the likeliest token, as with MLX.
             sampler_config=self._lm.SamplerConfig(top_k=1, temperature=0.0),
             automatic_tool_calling=False,
+            **self._thinks(),
         )
         return messages[-1]["content"]
+
+    def _thinks(self) -> dict[str, Any]:
+        if not self.thinking:
+            return {}
+        config = self._lm.ThinkingConfig(enable_thinking=True, thinking_token_budget=self.thinking)
+        return {"thinking_config": config}
 
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
         prompt = self._next(messages)
         self._seen = []  # until this reply is complete the conversation is not reusable
         text, whole, extra, stopped = "", "", 0, False
-        for part in self._conversation.send_message_stream(prompt, max_output_tokens=max_tokens):
+        # Thoughts count toward the output limit, so they get their own room.
+        limit = max_tokens + self.thinking
+        for part in self._conversation.send_message_stream(prompt, max_output_tokens=limit):
             if whole:
                 extra += 1
                 # A model that ends its turn by itself leaves a conversation that can go on; one

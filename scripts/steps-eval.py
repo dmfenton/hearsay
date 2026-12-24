@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 from hearsay import agent, engine
 from hearsay.evaluate import SETS, Traced, cases, passed, synthetic
+from hearsay.litert import LiteRtModel
 from hearsay.model import DEFAULT_MODEL
 from hearsay.steps import Steps
 
@@ -25,6 +26,7 @@ def main() -> None:
     parser.add_argument("--model", default=SMALL)
     parser.add_argument("--set", action="append", dest="sets", help="default: every bundled set")
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--thinking", type=int, default=0, help="most tokens to think for")
     parser.add_argument("--big", action="store_true", help="then ask E4B what was handed over")
     args = parser.parse_args()
     handed: list[tuple[str, int]] = []
@@ -34,6 +36,8 @@ def main() -> None:
     with TemporaryDirectory() as scratch:
         prepared = Path(scratch) / "prepared.safetensors"
         small = engine.load(args.model, prepared, agent.PREFIX)
+        if isinstance(small, LiteRtModel):
+            small.thinking = args.thinking
         model: agent.ChatModel = Traced(small) if args.trace else small
         for name in args.sets or SETS:
             document = cases(name)
