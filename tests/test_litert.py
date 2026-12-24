@@ -79,8 +79,19 @@ def test_a_reply_stops_at_its_whole_json(engine):
     engine.replies += [[reply[:20], reply[20:], *["more"] * 20]]
     assert engine.model.chat([SYSTEM, QUESTION], 10) == reply
     asked = engine.opened[0]
-    assert asked.cancelled and asked.closed
+    assert asked.cancelled
     assert (asked.messages, asked.sent) == ([SYSTEM], ["q"])
+
+
+def test_a_follow_up_goes_on_in_the_same_conversation(engine):
+    engine.replies += [["Noon"], ["Yes"], ["Later"]]
+    first = [SYSTEM, QUESTION]
+    said = engine.model.chat(first, 10)
+    again = [*first, {"role": "assistant", "content": said}, {"role": "user", "content": "sure?"}]
+    assert engine.model.chat(again, 10) == "Yes"
+    assert len(engine.opened) == 1 and engine.opened[0].sent == ["q", "sure?"]
+    engine.model.chat(first, 10)
+    assert len(engine.opened) == 2 and engine.opened[0].closed
 
 
 def test_model_ids_name_their_engine_and_file():

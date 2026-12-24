@@ -173,6 +173,11 @@ def not_backed_again(step: dict[str, Any], _: str) -> bool:
     return str(_fields(step.get("recheck", "")).get("right", "yes")).casefold() == "no"
 
 
+def names_no_message(step: dict[str, Any], _: str) -> bool:
+    """Asked again, it says that no message gives the thing asked for."""
+    return str(_fields(step.get("recheck", "")).get("message", "?")) == "0"
+
+
 type Check = Callable[[dict[str, Any], str], bool]
 CHECKS: dict[str, tuple[Check, ...]] = {
     "none": (),
@@ -180,6 +185,7 @@ CHECKS: dict[str, tuple[Check, ...]] = {
     "numbers": (made_up_number,),
     "verify": (not_backed,),
     "recheck": (not_backed_again,),
+    "recheck or 0": (not_backed_again, names_no_message),
     "cites+numbers": (cites_nothing, made_up_number),
     "all": (cites_nothing, made_up_number, not_backed, not_backed_again),
 }
