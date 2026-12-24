@@ -16,12 +16,15 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from hearsay.brief import Line
 from hearsay.evaluate import SETS, cases, synthetic
 from hearsay.feed import Chat
 from hearsay.meaning import QUERY, LiteRtEmbedder, MeaningRanker, Vector, passages, standouts
 from hearsay.rank import Ranker
-from hearsay.steps import Line
 from hearsay.tools import TextTools
+
+# The sets whose chats `reworded.json` was written against.
+POOL = SETS[:4]
 
 type Vectors = dict[str, Sequence[Vector]]
 type RankerFor = Callable[[str], Ranker | None]
@@ -31,7 +34,7 @@ WEIGHTS = (0.5, 1.0, 1.5)
 def _together() -> tuple[datetime, tuple[Chat, ...]]:
     """The chats of every scored set in one place, so each question has many to miss in."""
     chats: list[Chat] = []
-    for number, name in enumerate(SETS):
+    for number, name in enumerate(POOL):
         now, found = synthetic(cases(name))
         chats += [replace(c, id=f"{number}{c.id}") for c in found]
     return now, tuple(chats)
@@ -68,7 +71,7 @@ def main() -> None:
     reworded = [(c["question"], [c["needs"].casefold()]) for c in cases("reworded.json")["cases"]]
     scored = [
         (c["question"], c["expect_all"])
-        for name in SETS
+        for name in POOL
         for c in cases(name)["cases"]
         if c.get("expect_all")
     ]

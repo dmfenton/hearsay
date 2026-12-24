@@ -17,7 +17,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from hearsay import agent, dates, engine
+from hearsay import agent, answer, dates, engine
 from hearsay.feed import Chat, from_rows
 
 
@@ -65,8 +65,9 @@ def synthetic(document: Mapping[str, Any]) -> tuple[datetime, tuple[Chat, ...]]:
 
 
 # The set every model is chosen by, a longer one that tells close models apart, one written
-# after the lookup fixes that the longer one led to, and one of long, busy chats.
-SETS = ("cases.json", "more.json", "fresh.json", "busy.json")
+# after the lookup fixes that the longer one led to, one of long, busy chats, and one kept back
+# until the short prompt was chosen.
+SETS = ("cases.json", "more.json", "fresh.json", "busy.json", "held.json")
 
 
 def cases(name: str = SETS[0]) -> Mapping[str, Any]:
@@ -80,9 +81,9 @@ _DATED = re.compile(
 )
 
 
-def weekdays_match(answer: str, now: datetime) -> bool:
+def weekdays_match(text: str, now: datetime) -> bool:
     """No "Saturday, January 17" when that is a Sunday."""
-    for weekday, month, number in _DATED.findall(answer):
+    for weekday, month, number in _DATED.findall(text):
         if month[:3].casefold() in dates.MONTHS:
             day = dates.month_day(month, int(number), now.date())
             if day is None or dates.WEEKDAYS[day.weekday()] != weekday.casefold():
@@ -90,27 +91,28 @@ def weekdays_match(answer: str, now: datetime) -> bool:
     return True
 
 
-def passed(case: Mapping[str, Any], answer: str, now: datetime) -> bool:
-    text = answer.casefold()
+def passed(case: Mapping[str, Any], said: str, now: datetime) -> bool:
+    text = said.casefold()
     return (
-        weekdays_match(answer, now)
+        weekdays_match(said, now)
         and all(term in text for term in case.get("expect_all", []))
         and (not case.get("expect_any") or any(term in text for term in case["expect_any"]))
         and not any(term in text for term in case.get("expect_none", []))
     )
 
 
-def run(model: agent.ChatModel, document: Mapping[str, Any]) -> int:
+def run(model: agent.ChatModel, document: Mapping[str, Any], *, dig: bool = True) -> int:
     now, chats = synthetic(document)
     score = 0
     for case in document["cases"]:
         started = time.monotonic()
-        result = agent.ask(model, chats, case["question"], now=now)
+        result = answer.ask(model, chats, case["question"], now=now, dig=dig)
         ok = passed(case, result.answer, now)
         score += ok
         seconds = time.monotonic() - started
         mark = "\033[32m✓\033[0m" if ok else "\033[31m✗\033[0m"
-        print(f"{mark} {seconds:5.1f}s  {case['question']}\n          {result.answer}")
+        print(f"{mark} {seconds:5.1f}s {result.steps:2} calls  {case['question']}")
+        print(f"          {result.answer}")
     print(f"\nscore: {score}/{len(document['cases'])}")
     return score
 
