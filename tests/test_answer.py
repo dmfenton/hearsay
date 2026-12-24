@@ -138,9 +138,13 @@ def test_long_messages_are_shortened_before_any_is_left_out(world):
     text = "Long day number {}. " + "So very tired of all this rain. " * 6
     rows = [[20 - n / 10, "Hana Sato", text.format(n)] for n in range(20)]
     chats = [Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))]
-    look = Look(chats)
-    look.first("How is Hana?")
+    look, question = Look(chats), "Who is tired of the rain?"
+    assert look.first(question)
     before = look.shown
-    user = answer.prompt(Scripted([]), look, "How is Hana?", now)[1]["content"]
-    assert look.shown == before and user.count("Hana Sato: ") == 20
-    assert user.count("rain. So very") < 20 * 5
+    assert len(before[0][1]) == 20
+    model = Scripted([])
+    system, user = answer.prompt(model, look, question, now)
+    lines = [line for line in user["content"].splitlines() if line.startswith("Hana Sato: ")]
+    assert look.shown == before and len(lines) == 20
+    assert min(map(len, lines)) < 100 < max(map(len, lines))
+    assert model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS
