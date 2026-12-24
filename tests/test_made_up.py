@@ -24,7 +24,7 @@ def test_a_seed_always_gives_the_same_chats() -> None:
 @pytest.mark.parametrize("name", SETS)
 def test_every_question_is_settled_by_a_message_in_its_chats(name: str) -> None:
     documents = worlds(240, 5, name)
-    assert sum(len(d["cases"]) for d in documents) == 240
+    assert sum(len(d["cases"]) for d in documents) >= 240
     for document in documents:
         assert len({c["kind"] for c in document["cases"]}) == len(SETS[name][1])
         _, chats = synthetic(document)

@@ -1,10 +1,10 @@
 """Scores Hearsay on hundreds of made-up questions, by the kind of trap each one sets.
 
-    uv run python scripts/big-eval.py [--set work|hard|held] [--count 300] [--show]
+    uv run python scripts/big-eval.py [--set work|hard|memory] [--count 300] [--show]
 
 For every miss it says whether search failed to find the message or the model misread it, since
-only the second kind could improve by training the model. The held set is for the final comparison
-of finished versions: it prints totals only, so nobody tunes on it.
+only the second kind could improve by training the model. The held sets are for the final comparison
+of finished versions: they print totals only, so nobody tunes on it.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def main() -> None:
     parser.add_argument("--show", action="store_true", help="print every answer not right")
     parser.add_argument("--save", type=Path, help="write each question's outcome as JSON")
     args = parser.parse_args()
-    if args.set == "held" and (args.show or args.save):
+    if args.set.startswith("held") and (args.show or args.save):
         parser.error("the held set shows totals only")
     documents = worlds(args.count, args.seed, args.set)
     made = [synthetic(d) for d in documents]

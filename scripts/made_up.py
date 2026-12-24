@@ -13,7 +13,7 @@ import argparse
 import json
 import random
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -52,6 +52,7 @@ class World:
     events: list[tuple[str, str]]
     things: list[tuple[str, str]]
     facts: list[tuple[str, str, str]]
+    nicks: list[str]
     chats: list[tuple[str, list[Row]]] = field(default_factory=list)
     cases: list[Case] = field(default_factory=list)
 
@@ -83,15 +84,15 @@ class World:
     def clock(self) -> str:
         return f"{self.rng.randint(1, 11)}:{self.rng.choice(('10', '15', '20', '30', '40', '45'))}"
 
-    def add(self, name: str, rows: list[Row]) -> None:
+    def add(self, name: str, rows: list[Row], noise: int | None = None) -> None:
         """The messages that matter, with everyday chatter before, between and after them."""
         people = sorted({sender for _, sender, _ in rows} | {ME})
         count = self.rng.choice((4, 10, 25, 60))
-        noise = [
+        chatter = [
             (self.rng.uniform(0.1, 28), self.rng.choice(people), self.rng.choice(self.bank.chatter))
-            for _ in range(count)
+            for _ in range(count if noise is None else noise)
         ]
-        self.chats.append((name, [*rows, *noise]))
+        self.chats.append((name, [*rows, *chatter]))
 
     def group(self, size: int) -> tuple[str, list[str]]:
         people = [self.person() for _ in range(size)]
@@ -554,13 +555,247 @@ KINDS: tuple[Callable[[World], None], ...] = (
 )  # fmt: skip
 
 
+def nickname(world: World) -> None:
+    """The question uses a nickname that only another chat explains. Sometimes two people have it,
+    and only one of them is coming."""
+    who, other = world.person(), world.person()
+    nick, event = world.nicks.pop(), world.events.pop()
+    clock, elsewhere = _two_clocks(world)
+    link = world.say("nickname", _first(who), nick)
+    line = world.say("arriving", event[0], clock)
+    others: list[Row] = [(world.rng.uniform(8, 25), other, link), (7.9, ME, world.say("ok"))]
+    if world.rng.random() < 0.5:
+        namesake, plan = world.person(), world.events.pop()
+        others.append((7.5, other, world.say("nickname", _first(namesake), nick)))
+        world.add(namesake, [(2.0, namesake, world.say("arriving", plan[0], elsewhere))])
+    world.add(other, others)
+    world.add(who, [(2.0, who, line), (1.9, ME, world.say("ok"))])
+    question = f"What time is {nick} getting to the {_about(event[0])}?"
+    _hard(world, "nickname", question, [link, line], _time(clock), _time(elsewhere))
+
+
+def relative(world: World) -> None:
+    """ "Greta's sister" has her own chat, and only Greta's says who she is."""
+    who, sister, clock = world.person(), world.person(), world.clock()
+    kin = world.rng.choice(("sister", "cousin", "roommate"))
+    link = world.say("relative", kin, _first(sister))
+    line = world.say("train", clock)
+    world.add(who, [(world.rng.uniform(8, 25), who, link), (7.9, ME, world.say("ok"))])
+    world.add(sister, [(2.0, sister, line), (1.9, ME, world.say("ok"))])
+    _hard(world, "relative", f"When does {_first(who)}'s {kin} get in?", [link, line], _time(clock))
+
+
+def trade(world: World) -> None:
+    """ "The plumber" is a name in the texts, and another chat says whose."""
+    who, other, clock = world.person(), world.person(), world.clock()
+    job = world.rng.choice(("plumber", "electrician", "piano teacher", "dog walker"))
+    link = world.say("trade", _first(who), job)
+    line = world.say("coming", clock)
+    world.add(other, [(world.rng.uniform(8, 25), ME, link), (7.9, other, world.say("ok"))])
+    world.add(who, [(2.0, who, line), (1.9, ME, world.say("ok"))])
+    _hard(world, "what someone does", f"What time is the {job} coming?", [link, line], _time(clock))
+
+
+def changed_elsewhere(world: World) -> None:
+    """A group's plan changes in a private chat."""
+    name, (a, b, c) = world.group(3)
+    event, day = world.events.pop(), world.ahead()
+    old, new = _two_clocks(world)
+    line = world.say("new time", event[0], new)
+    world.add(
+        name,
+        [
+            (8.0, a, world.say("invite", event[0], world.day_words(8.0, day), old)),
+            (7.9, b, world.say("all in")),
+            (7.8, c, world.say("all in")),
+        ],
+    )
+    world.add(a, [(1.0, a, line), (0.9, ME, world.say("ok"))])
+    question = f"What time is the {_about(event[0])}?"
+    _hard(world, "changed in another chat", question, [line], _time(new), _time(old))
+
+
+def head_count(world: World) -> None:
+    name, (a, b, c, d) = world.group(4)
+    event, day = world.events.pop(), world.ahead()
+    out = world.say("drops", event[0])
+    world.add(
+        name,
+        [
+            (6.0, a, world.say("up for", event[0], world.day_words(6.0, day))),
+            (5.9, b, world.say("all in")),
+            (5.8, c, world.say("all in")),
+            (5.7, d, world.say("all in")),
+            (1.0, d, out),
+        ],
+    )
+    # Two said yes and still are; the one who asked and the owner may be counted too.
+    question = f"Which people who said yes to the {_about(event[0])} are still coming?"
+    want = rf"{_first(b)}.*{_first(c)}|{_first(c)}.*{_first(b)}"
+    _hard(world, "who is left", question, [out], want)
+
+
+def _my_sister(world: World, stated: bool) -> None:
+    who, clock = world.person(), world.clock()
+    line = world.say("train", clock)
+    rows: list[Row] = [(2.0, who, line), (1.9, ME, world.say("ok"))]
+    if stated:
+        link = world.say("own kin", "sister")
+        rows.append((world.rng.uniform(15, 27), who, link))
+        _hard(world, "my sister", "When does my sister get in?", [link, line], _time(clock))
+    else:
+        question = "When does my brother get in?"
+        world.cases.append(Case("my brother, never named", question, False, "absent"))
+    world.add(who, rows)
+
+
+def my_sister(world: World) -> None:
+    _my_sister(world, stated=True)
+
+
+def no_brother(world: World) -> None:
+    """Nothing says anyone is the owner's brother, though people are arriving."""
+    _my_sister(world, stated=False)
+
+
+def news(world: World) -> None:
+    """The plan is with one person, and another says that person moved it."""
+    who, other, event, day = world.person(), world.person(), world.events.pop(), world.ahead()
+    old, new = _two_clocks(world)
+    line = world.say("news", _first(who), event[0], new)
+    world.add(
+        who,
+        [
+            (7.0, who, world.say("invite", event[0], world.day_words(7.0, day), old)),
+            (6.9, ME, world.say("yes")),
+        ],
+    )
+    world.add(other, [(1.0, other, line), (0.9, ME, world.say("ok"))])
+    question = f"What time is the {_about(event[0])} with {_first(who)}?"
+    _hard(world, "news from another", question, [line], _time(new), _time(old))
+
+
+def _drift(world: World, kind: str, days: Sequence[float]) -> None:
+    """Moved again and again, on each of these days."""
+    who, event, day = world.person(), world.events.pop(), world.ahead()
+    clocks: list[str] = []
+    while len(clocks) < len(days):
+        clock = world.clock()
+        if clock not in clocks:
+            clocks.append(clock)
+    lines = [world.say("invite", event[0], world.day_words(days[0], day), clocks[0])]
+    lines += [world.say("new time", event[0], clock) for clock in clocks[1:]]
+    rows: list[Row] = []
+    for sent, line in zip(days, lines, strict=True):
+        rows += [(sent, who, line), (sent - 0.05, ME, world.say("ok"))]
+    world.add(who, rows, noise=60)
+    question = f"What time is the {_about(event[0])}?"
+    wrong = "|".join(_time(clock) for clock in clocks[:-1])
+    _hard(world, kind, question, lines[-1:], _time(clocks[-1]), wrong)
+
+
+def long_drift(world: World) -> None:
+    _drift(world, "long drift", (22.0, 15.0, 9.0, 3.0))
+
+
+def after_notes(world: World) -> None:
+    """The last change comes after NOTES_UNTIL, so notes made then are out of date."""
+    _drift(world, "changed after the notes", (10.0, 5.0, 0.5))
+
+
+def swap_chain(world: World) -> None:
+    name, (a, b, c) = world.group(3)
+    thing = world.things.pop()
+    asks = []
+    for asked in (b, c):
+        ask = world.say("swap", thing[0])
+        asks.append(f"{_first(asked)}, {ask[0].lower()}{ask[1:]}")
+    world.add(
+        name,
+        [
+            (9.0, a, world.say("i bring", thing[0])),
+            (5.0, a, asks[0]),
+            (4.9, b, world.say("deal")),
+            (2.0, b, asks[1]),
+            (1.9, c, world.say("deal")),
+        ],
+    )
+    question = f"Who ends up bringing the {_about(thing[0]).removeprefix('a ')}?"
+    _hard(world, "swap chain", question, asks[1:], _first(c), rf"{_first(a)}|{_first(b)}")
+
+
+def similar_plans(world: World) -> None:
+    """The same plan on two days with one person, and only one of them moves."""
+    who, event = world.person(), world.events.pop()
+    first, second = (world.now.date() + timedelta(days=n) for n in world.rng.sample(range(2, 6), 2))
+    (kept, old), new = _two_clocks(world), world.clock()
+    while new in (kept, old):
+        new = world.clock()
+    asked = f"{event[0]} {{}} at {{}}?"
+    stays = asked.format(world.day_words(3.0, first), kept)
+    stays = stays[0].upper() + stays[1:]
+    moves = world.say("again", event[0], world.day_words(2.9, second), old)
+    change = world.say("one of two", event[0], world.day_words(1.0, second), new)
+    world.add(
+        who,
+        [
+            (3.0, who, stays),
+            (2.9, who, moves),
+            (2.8, ME, world.say("yes")),
+            (1.0, who, change),
+            (0.9, ME, world.say("ok")),
+        ],
+    )
+    about_moved = world.rng.random() < 0.5
+    day, want, wrong = (second, new, rf"{_time(old)}|{_time(kept)}")
+    if not about_moved:
+        day, want, wrong = first, kept, rf"{_time(old)}|{_time(new)}"
+    question = f"What time is the {_about(event[0])} on {day:%A}?"
+    needs = [change if about_moved else stays]
+    _hard(world, "two similar plans", question, needs, _time(want), wrong)
+
+
+def pieced(world: World) -> None:
+    """The day is in one chat and the place in another."""
+    who, other, event = world.person(), world.person(), world.events.pop()
+    day, place = world.ahead(), world.rng.choice(world.bank.places)
+    when = world.say("plan", event[0], world.day_words(3.0, day))
+    there = world.say("booked", place, event[0])
+    world.add(who, [(3.0, who, when), (2.9, ME, world.say("yes"))])
+    world.add(other, [(2.0, other, there), (1.9, ME, world.say("ok"))])
+    where_words = re.escape(place.removeprefix("the "))
+    world.cases.append(
+        Case(
+            "pieced together",
+            f"Where and what day is the {_about(event[0])}?",
+            False,
+            "value",
+            [_day(day), where_words],
+            [],
+            [when, there],
+        )
+    )
+
+
 HARD: tuple[Callable[[World], None], ...] = (
     changed_back, split_message, twin_plans, drops_out,
     relayed, last_and_next, turned_down, no_time_given,
 )  # fmt: skip
-# "work" and "hard" are for improving Hearsay. "held" has every trap in words the others never
-# use, and is for the final comparison only.
-SETS = {"work": (WORK, KINDS), "hard": (WORK, HARD), "held": (HELD, (*KINDS, *HARD))}
+# For a memory of people and plans: facts that sit in several chats, or changed many times.
+MEMORY: tuple[Callable[[World], None], ...] = (
+    nickname, relative, trade, my_sister, no_brother, changed_elsewhere, news, long_drift,
+    after_notes, swap_chain, similar_plans, pieced, head_count,
+)  # fmt: skip
+# Notes for the memory sets are written as of this many days ago; see "notes_until" in a world.
+NOTES_UNTIL = 1.5
+# The held sets are in words the others never use, and are for the final comparison only.
+SETS = {
+    "work": (WORK, KINDS),
+    "hard": (WORK, HARD),
+    "memory": (WORK, MEMORY),
+    "held": (HELD, (*KINDS, *HARD)),
+    "held-memory": (HELD, MEMORY),
+}
 
 
 def world(seed: int, name: str = "work") -> dict[str, Any]:
@@ -577,11 +812,13 @@ def world(seed: int, name: str = "work") -> dict[str, Any]:
         events=rng.sample(bank.events, len(bank.events)),
         things=rng.sample(bank.things, len(bank.things)),
         facts=rng.sample(bank.facts, len(bank.facts)),
+        nicks=random.Random(seed).sample(bank.nicks, len(bank.nicks)),
     )
     for kind in kinds:
         kind(built)
     return {
         "now": built.now.isoformat(),
+        "notes_until": (built.now - timedelta(days=NOTES_UNTIL)).isoformat(),
         "chats": [{"name": name, "messages": rows} for name, rows in built.chats],
         "cases": [asdict(case) for case in built.cases],
     }
