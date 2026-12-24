@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from made_up import judge, worlds
+from near_miss import near_judge, near_worlds
 
 from hearsay import answer, engine, paths
 from hearsay.answer import _ANSWER, _SHARED, NOT_FOUND, PROMPT, REPLY_TOKENS, Line, numbered
@@ -117,6 +118,13 @@ right is no when no message gives what is asked, when it is about another person
 a later message changed it.{_TODAY}"""
 
 
+RECHECK = """Check your answer against the messages. Reply with only this JSON:
+{"asked": "the exact thing asked for, in a few words", "message": the number of the message that \
+says that exact thing, or 0, "right": "yes" or "no"}
+right is no when no message says what is asked, when your answer joins messages that are about
+different things, when it is about another person or thing, or when a later message changed it."""
+
+
 def _fields(reply: str) -> dict[str, Any]:
     start = reply.find("{")
     try:
@@ -160,14 +168,20 @@ def not_backed(step: dict[str, Any], _: str) -> bool:
     return str(_fields(step.get("verify", "")).get("right", "yes")).casefold() == "no"
 
 
+def not_backed_again(step: dict[str, Any], _: str) -> bool:
+    """Asked in the same conversation, which costs little as the messages were already read."""
+    return str(_fields(step.get("recheck", "")).get("right", "yes")).casefold() == "no"
+
+
 type Check = Callable[[dict[str, Any], str], bool]
 CHECKS: dict[str, tuple[Check, ...]] = {
     "none": (),
     "cites": (cites_nothing,),
     "numbers": (made_up_number,),
     "verify": (not_backed,),
+    "recheck": (not_backed_again,),
     "cites+numbers": (cites_nothing, made_up_number),
-    "all": (cites_nothing, made_up_number, not_backed),
+    "all": (cites_nothing, made_up_number, not_backed, not_backed_again),
 }
 
 
@@ -183,42 +197,51 @@ def settled(steps: Sequence[dict[str, Any]], question: str, checks: Sequence[Che
 @dataclass
 class Lab:
     model: answer.ChatModel
-    verify: bool
+    checks: Sequence[str]
 
-    def _reply(self, system: str, user: str, now: datetime) -> str:
-        today = f"{local(now):%A %B %-d, %Y}"
-        messages = [
-            {"role": "system", "content": system.format(today=today)},
-            {"role": "user", "content": user},
-        ]
-        return self.model.chat(messages, REPLY_TOKENS)
+    def _timed(self, step: dict[str, Any], name: str, messages: list[dict[str, str]]) -> str:
+        started = time.monotonic()
+        step[name] = self.model.chat(messages, REPLY_TOKENS)
+        step[f"{name}_seconds"] = round(time.monotonic() - started, 2)
+        return str(step[name])
+
+    def check(self, step: dict[str, Any], today: str) -> None:
+        """Adds the second looks that are asked for and not there yet."""
+        said = answer.read_answer(step["reply"])
+        if said in ("", NOT_FOUND):
+            return
+        if "verify" in self.checks and "verify" not in step:
+            user = f"{step['user']}\nAnswer: {said}"
+            messages = [_says("system", VERIFY.format(today=today)), _says("user", user)]
+            self._timed(step, "verify", messages)
+        if "recheck" in self.checks and "recheck" not in step:
+            before = [_says("system", step["system"]), _says("user", step["user"])]
+            after = [_says("assistant", step["reply"]), _says("user", RECHECK)]
+            self._timed(step, "recheck", [*before, *after])
 
     def steps(
-        self, prompt: str, question: str, looks: Sequence[Sequence[Line]], now: datetime
+        self, prompt: str, question: str, looks: Sequence[Sequence[Line]], today: str
     ) -> list[dict[str, Any]]:
         """Both looks when the first gives nothing that every check lets through."""
         steps: list[dict[str, Any]] = []
         for lines in looks:
-            shown = numbered(lines)
-            user = f"{shown}\n\nQuestion: {question}"
-            if prompt == "twice":
-                user = f"Question: {question}\n\n{user}"
-            started = time.monotonic()
-            reply = self._reply(PROMPTS[prompt](question), user, now)
+            user = f"{numbered(lines)}\n\nQuestion: {question}"
             step: dict[str, Any] = {
                 "lines": [f"{line.sender}: {line.text}" for line in lines],
-                "reply": reply,
-                "seconds": round(time.monotonic() - started, 2),
+                "system": PROMPTS[prompt](question).format(today=today),
+                "user": f"Question: {question}\n\n{user}" if prompt == "twice" else user,
             }
-            said = answer.read_answer(reply)
-            if self.verify and said not in ("", NOT_FOUND):
-                started = time.monotonic()
-                step["verify"] = self._reply(VERIFY, f"{user}\nAnswer: {said}", now)
-                step["verify_seconds"] = round(time.monotonic() - started, 2)
+            messages = [_says("system", step["system"]), _says("user", step["user"])]
+            self._timed(step, "reply", messages)
+            self.check(step, today)
             steps.append(step)
             if settled([step], question, CHECKS["all"]) != NOT_FOUND:
                 break
         return steps
+
+
+def _says(role: str, content: str) -> dict[str, str]:
+    return {"role": role, "content": content}
 
 
 def _looks(look: Look, question: str) -> list[list[Line]]:
@@ -229,12 +252,16 @@ def _looks(look: Look, question: str) -> list[list[Line]]:
     ]
 
 
+def made(name: str, count: int, seed: int) -> list[dict[str, Any]]:
+    return near_worlds(count, seed) if name == "near" else worlds(count, seed, name)
+
+
 def run(args: argparse.Namespace) -> None:
     if args.cpu:
         import litert_lm  # a Linux machine has no Metal: slower, the same weights
 
         litert_lm.Backend.GPU = litert_lm.Backend.CPU  # type: ignore[misc]
-    documents = [d for name in args.sets.split(",") for d in worlds(args.count, args.seed, name)]
+    documents = [d for name in args.sets.split(",") for d in made(name, args.count, args.seed)]
     # Vectors and answers already saved are used again, so a stopped run goes on where it was.
     asked: list[tuple[dict[str, Any], datetime, list[list[Line]]]] = []
     embedder = None if args.words_only else LiteRtEmbedder(paths.compiled())
@@ -253,16 +280,19 @@ def run(args: argparse.Namespace) -> None:
     if embedder:
         embedder.close()
     rows = json.loads(args.save.read_text()) if args.save.exists() else []
-    done = {(r["prompt"], json.dumps(r["case"])) for r in rows}
+    done = {(r["prompt"], json.dumps(r["case"])): r for r in rows}
     model = engine.load(args.model)
-    lab = Lab(model, verify=args.verify)
+    lab = Lab(model, [c for c in args.checks.split(",") if c])
     for number, (case, now, looks) in enumerate(asked, 1):
+        today = f"{local(now):%A %B %-d, %Y}"
         shown = "\n".join(line.message.text for lines in looks for line in lines)
         found = all(need in shown for need in case["needs"])
         for prompt in args.prompts.split(","):
-            if (prompt, json.dumps(case)) in done:
+            if saved := done.get((prompt, json.dumps(case))):
+                for step in saved["steps"]:
+                    lab.check(step, today)
                 continue
-            steps = lab.steps(prompt, case["question"], looks, now)
+            steps = lab.steps(prompt, case["question"], looks, today)
             rows.append({"prompt": prompt, "case": case, "found": found, "steps": steps})
         args.save.write_text(json.dumps(rows))
         print(f"{number}/{len(asked)}", flush=True)
@@ -283,11 +313,12 @@ def score(rows: Sequence[dict[str, Any]], show: str = "") -> None:
             for row in mine:
                 case, steps = row["case"], row["steps"]
                 said = settled(steps, case["question"], checks)
-                outcome = judge(case, said)
+                outcome = (near_judge if case.get("near") else judge)(case, said)
                 counts[outcome] += 1
-                seconds += sum(s["seconds"] for s in steps)
-                if not_backed in checks:
-                    seconds += sum(s.get("verify_seconds", 0) for s in steps)
+                seconds += sum(s["reply_seconds"] for s in steps)
+                for name_, check in (("verify", not_backed), ("recheck", not_backed_again)):
+                    if check in checks:
+                        seconds += sum(s.get(f"{name_}_seconds", 0) for s in steps)
                 if outcome in ("wrong", "unclear"):
                     wrong[case["kind"]] += 1
                 if show == f"{prompt}/{name}" and outcome != "right":
@@ -309,10 +340,10 @@ def main() -> None:
     running = commands.add_parser("run")
     running.add_argument("--count", type=int, default=60)
     running.add_argument("--seed", type=int, default=40)
-    running.add_argument("--sets", default="work,hard", help="count questions from each")
+    running.add_argument("--sets", default="near,work,hard", help="count questions from each")
     running.add_argument("--model", default=DEFAULT_MODEL)
     running.add_argument("--prompts", default=",".join(PROMPTS))
-    running.add_argument("--verify", action="store_true", help="ask again whether each is right")
+    running.add_argument("--checks", default="", help="verify, recheck or both: second looks")
     running.add_argument("--words-only", action="store_true", help="search without embeddings")
     running.add_argument("--cpu", action="store_true", help="run where there is no Apple GPU")
     running.add_argument("--save", type=Path, required=True)

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
 from made_up import SETS, judge, worlds  # noqa: E402
 from made_up_words import HELD, WORK  # noqa: E402
+from near_miss import near_judge, near_worlds  # noqa: E402
 
 from hearsay.evaluate import synthetic  # noqa: E402
 
@@ -56,3 +57,15 @@ def test_the_held_back_words_are_not_in_the_others() -> None:
     assert HELD.say.keys() == WORK.say.keys()
     for what, ways in HELD.say.items():
         assert not set(ways) & set(WORK.say[what])
+
+
+def test_near_misses_have_a_judge_that_knows_a_missing_answer() -> None:
+    document = near_worlds(1, 3)[0]
+    absent = next(c for c in document["cases"] if c["kind"] == "another code")
+    control = document["cases"][document["cases"].index(absent) + 1]
+    code = control["want"][0]
+    assert near_worlds(1, 3)[0] == document
+    assert near_judge(absent, f"The gate code is {code}.") == "wrong"
+    assert near_judge(absent, "The texts do not mention a gate code.") == "right"
+    assert near_judge(control, f"It is {code}.") == "right"
+    assert near_judge(control, "Not found in the texts.") == "not found"
