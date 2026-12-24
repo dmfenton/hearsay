@@ -214,8 +214,8 @@ def _world(seed: int, looses: Sequence[Loose], bank: Bank) -> dict[str, Any]:
                 "verdict": "loose",
                 "want": [loose.want.format(**patterns)] if loose.want else [],
                 "wrong": [loose.wrong.format(**patterns)] if loose.wrong else [],
-                # The last message of the exchange settles it, or the one before a short reply.
-                "needs": needs[-2:],
+                # Shown whole, the exchange settles it.
+                "needs": needs,
             }
         )
     return {"now": now.isoformat(), "chats": chats, "cases": cases}
