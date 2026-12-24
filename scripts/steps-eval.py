@@ -28,7 +28,7 @@ def main() -> None:
     parser.add_argument("--big", action="store_true", help="then ask E4B what was handed over")
     args = parser.parse_args()
     handed: list[tuple[str, int]] = []
-    totals = dict.fromkeys(("quick", "settled", "kept", "kept_right"), 0)
+    totals = dict.fromkeys(("quick", "settled", "kept", "kept_right", "solo_kept", "solo_right"), 0)
     count = 0
     seconds: list[float] = []
     with TemporaryDirectory() as scratch:
@@ -47,7 +47,10 @@ def main() -> None:
                 kept = trial.kept is not None
                 right = kept and passed(case, trial.kept or "", now)
                 count += 1
-                for key, value in zip(totals, (quick, settled, kept, right), strict=True):
+                # The first answer with the check against the messages, without a second opinion.
+                solo = trial.quick_grounded
+                values = (quick, settled, kept, right, solo, solo and quick)
+                for key, value in zip(totals, values, strict=True):
                     totals[key] += value
                 if not kept:
                     handed.append((name, index))

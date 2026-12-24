@@ -39,7 +39,7 @@ PARTIAL_HITS = 8
 # With several people named, at most this many chats and messages (a group and two people).
 PEOPLE_CHATS = 3
 PEOPLE_MESSAGES = 36
-_ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
+ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d)?\s?[ap]m\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
 
@@ -174,7 +174,7 @@ class TextTools:
         """`look`, run by code before the model's first call, so a plain question needs only the
         answer step: for the people the question names, else for the chats that match its topic
         best. None when neither matches."""
-        self.asks_when = bool(_ASKS_WHEN.search(question))
+        self.asks_when = bool(ASKS_WHEN.search(question))
         names: list[str] = []
         for word in _CAPITALIZED.findall(question):
             if self._names_someone(word) and not any(word in n.split() for n in names):

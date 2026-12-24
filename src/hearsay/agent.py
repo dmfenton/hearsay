@@ -150,6 +150,7 @@ NOT_FOUND = "Not found in the texts."
 # Small models say "not found" in their own words; the status and the MCP reply rely on one form.
 _NOT_FOUND = re.compile(
     r"^\W*(not found|(i )?(could not|couldn't|can't|cannot|did not|didn't) find|"
+    r"i (do not|don't) (have|see)\b|"
     r"there (is|are) no (mention|message)s?|no (mention|message)s? (of|about))",
     re.IGNORECASE,
 )

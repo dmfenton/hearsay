@@ -6,7 +6,7 @@ import pytest
 from conftest import Scripted
 
 from hearsay import evaluate
-from hearsay.steps import Steps, agree, facts
+from hearsay.steps import Line, Steps, agree, facts
 from hearsay.tools import TextTools
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
@@ -79,3 +79,26 @@ def test_shown_messages_hold_the_answer(name):
         tools = TextTools(chats)
         tools.opening_look(case["question"])
         assert tools.shown or "not found" in str(case.get("expect_any"))
+
+
+def test_a_bare_list_of_picks_is_read(world):
+    now, chats = world
+    replies = _replies(chats, "Lunch is at 1:15.", "Lunch is at 1:15.")
+    replies[1] = json.dumps(json.loads(replies[1])["messages"])
+    assert Steps(Scripted(replies), chats, LUNCH, now).run().kept is not None
+
+
+def test_a_yes_or_no_question_needs_both_to_say_it():
+    question = "Did I agree to go?"
+    assert not agree("You proposed the trip.", "You only asked.", question)
+    assert not agree("Yes, you did.", "You said so.", question)
+    assert agree("No, you have not replied.", "No, you never replied.", question)
+
+
+def test_code_says_who_speaks_and_which_day_is_the_same():
+    _, chats = evaluate.synthetic(evaluate.cases("busy.json"))
+    lines = [Line(c, i) for c in chats for i in range(len(c.messages))]
+    lucy = next(line for line in lines if "4:40" in line.message.text)
+    assert "[the same day = Tue Jan 19]" in lucy.text
+    climbing = next(line for line in lines if "Mine is climbing" in line.message.text)
+    assert "[I = Jonah Quill]" in climbing.text
