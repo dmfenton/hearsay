@@ -72,6 +72,7 @@ class LiteRtModel:
         them all again; else a new one."""
         if self._open is None or self._said != before:
             self._forget()
+            self._said = before
             self._open = self._engine.create_conversation(
                 messages=before,
                 # Always the likeliest token, as with MLX.
@@ -82,14 +83,22 @@ class LiteRtModel:
         return self._open
 
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
-        conversation = self._conversation([dict(m) for m in messages[:-1]])
+        before = [dict(m) for m in messages[:-1]]
+        goes_on = self._open is not None and self._said == before
+        reply = self._reply(self._conversation(before), messages[-1]["content"], max_tokens)
+        if goes_on and not reply:
+            # Stopping the last reply early now and then also stops the next one before it starts.
+            self._forget()
+            reply = self._reply(self._conversation(before), messages[-1]["content"], max_tokens)
+        self._said = [*before, dict(messages[-1]), {"role": "assistant", "content": reply}]
+        return reply
+
+    def _reply(self, conversation: Any, asked: str, max_tokens: int) -> str:
         # Thoughts count toward the output limit, so they get their own room.
         limit = max_tokens + self.thinking
         text, whole = "", ""
         try:
-            for part in conversation.send_message_stream(
-                messages[-1]["content"], max_output_tokens=limit
-            ):
+            for part in conversation.send_message_stream(asked, max_output_tokens=limit):
                 if whole:  # stopped; what is left of the stream is dropped
                     continue
                 text += _text(part)
@@ -99,6 +108,4 @@ class LiteRtModel:
         except BaseException:
             self._forget()
             raise
-        reply = visible_reply(whole or text)
-        self._said = [*(dict(m) for m in messages), {"role": "assistant", "content": reply}]
-        return reply
+        return visible_reply(whole or text)

@@ -94,6 +94,14 @@ def test_a_follow_up_goes_on_in_the_same_conversation(engine):
     assert len(engine.opened) == 2 and engine.opened[0].closed
 
 
+def test_a_follow_up_that_gets_nothing_is_asked_again_afresh(engine):
+    engine.replies += [["Noon"], [], ["Yes"]]
+    said = engine.model.chat([SYSTEM, QUESTION], 10)
+    again = [SYSTEM, QUESTION, {"role": "assistant", "content": said}, QUESTION]
+    assert engine.model.chat(again, 10) == "Yes"
+    assert [c.messages for c in engine.opened] == [[SYSTEM], again[:-1]]
+
+
 def test_model_ids_name_their_engine_and_file():
     assert is_litert(LITERT) and not is_litert("mlx-community/gemma-4-e2b-it-4bit")
     assert weights_file(LITERT) == "gemma-4-E4B-it.litertlm"
