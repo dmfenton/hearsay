@@ -172,3 +172,17 @@ def _spread_out(*rows: tuple[str, str]) -> tuple[Chat, ...]:
 def test_facts_in_two_chats_are_shown_together(question, rows, answer):
     look = Look(_spread_out(*rows))
     assert look.first(question) and answer in _text(look)
+
+
+def test_room_left_over_goes_to_what_came_earlier():
+    """ "Same place" refers back to a message about something else."""
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    rows = [
+        [8, "Hana Sato", "The recital was lovely, Quarry Lake is my new favorite"],
+        *[[6 - n / 2, "Me", "Long day"] for n in range(6)],
+        [2, "Hana Sato", "Pottery class on Friday? Same place"],
+        [1, "Me", "Yes please"],
+    ]
+    look = Look([Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))])
+    assert look.first("Where are Hana and I doing pottery class?")
+    assert "Quarry Lake" in _text(look)

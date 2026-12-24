@@ -283,7 +283,8 @@ class Look:
         mentions = [i for i, score in enumerate(scores) if score >= best / 2]
         first = max(0, mentions[0] - LOOK_BEFORE)
         if end - first <= limit:
-            return list(range(first, end))
+            # What came earlier in a short stretch: "same place" and "I'll do yours" refer back.
+            return self._tail(chat, limit)
         kept = set(range(end - LOOK_NEWEST, end))
         # The best mention, the first, then the newest: a plan's start and where it went.
         top = max(mentions, key=lambda i: (scores[i], i))
