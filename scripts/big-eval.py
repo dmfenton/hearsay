@@ -1,9 +1,10 @@
 """Scores Hearsay on hundreds of made-up questions, by the kind of trap each one sets.
 
-    uv run python scripts/big-eval.py [--count 300] [--seed 1] [--model ID] [--show]
+    uv run python scripts/big-eval.py [--set work|hard|memory] [--count 300] [--show]
 
 For every miss it says whether search failed to find the message or the model misread it, since
-only the second kind could improve by training the model.
+only the second kind could improve by training the model. The held sets are for the final comparison
+of finished versions: they print totals only, so nobody tunes on it.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from made_up import judge, worlds
+from made_up import SETS, judge, worlds
 
 from hearsay import answer, engine, paths
 from hearsay.evaluate import synthetic
@@ -59,13 +60,16 @@ def report(rows: Sequence[dict[str, Any]]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--set", choices=SETS, default="work")
     parser.add_argument("--count", type=int, default=300)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--show", action="store_true", help="print every answer not right")
     parser.add_argument("--save", type=Path, help="write each question's outcome as JSON")
     args = parser.parse_args()
-    documents = worlds(args.count, args.seed)
+    if args.set.startswith("held") and (args.show or args.save):
+        parser.error("the held set shows totals only")
+    documents = worlds(args.count, args.seed, args.set)
     made = [synthetic(d) for d in documents]
     embedder = LiteRtEmbedder(paths.compiled())
     ranked: list[list[Ranker]] = []
