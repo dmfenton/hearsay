@@ -45,6 +45,10 @@ BUSY_NEWEST = 4
 BUSY_FLOOR = 0.5
 # When there is too much to read, a reply is worth this share of what it answers.
 REPLY = 0.9
+# Looking again: what being in the chat of someone named adds to a message, and the least it must
+# be worth to be shown.
+AGAIN_NAMED = 0.5
+AGAIN_FLOOR = 0.4
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
@@ -74,15 +78,14 @@ class Look:
         # The question asks for a day or an hour.
         self._asks_when = False
         self._topic: frozenset[str] = frozenset()
+        # The messages earlier looks showed, by chat and index.
+        self._read: set[tuple[str, int]] = set()
 
     def first(self, question: str) -> bool:
         """Show the chats of the people the question names, else the chats that match its topic
         best. False when neither matches."""
         self._asks_when = bool(ASKS_WHEN.search(question))
-        names: list[str] = []
-        for word in _CAPITALIZED.findall(question):
-            if self._names_someone(word) and not any(word in n.split() for n in names):
-                names.append(self._full_name(question, word))
+        names = self._named(question)
         spoken = words(" ".join(names))
         topic = stems(" ".join(w for w in topic_words(question) if w not in spoken))
         self._topic = topic
@@ -234,6 +237,50 @@ class Look:
         ranked = [(score, c) for score, c in self._rank.best(topic, rest) if score >= half]
         return bool(ranked) and self._show(_close(ranked), topic)
 
+    def again(self, query: str, ranker: Ranker | None = None) -> bool:
+        """Show the best messages no look has shown yet, from any chat, for new search words. The
+        ranker is the search by meaning for those words; without it, words alone count. False when
+        nothing left matches. A message left out of an earlier prompt was not shown."""
+        self._read |= {(c.id, i) for c, rows in self.shown for i in rows}
+        self._rank = ranker or Ranker(self._chats)
+        names = self._named(query)
+        spoken = words(" ".join(names))
+        topic = stems(" ".join(w for w in topic_words(query) if w not in spoken))
+        self._topic = topic
+        theirs = {c.id for name in names for c in named(self._chats, name)}
+        own = {c.id: self._rank.own(c, topic, " ".join(names)) for c in self._chats}
+        whole = self._rank.whole(topic) or 1.0
+        newest = max((c.last_at for c in self._chats if c.messages), default=None)
+        best = max((max(scores, default=0.0) for scores in own.values()), default=0.0)
+        if newest is None or (best <= 0 and not theirs):
+            return False
+        ranked: list[tuple[float, datetime, Chat, int]] = []
+        for chat in self._chats:
+            # What changes a plan often doesn't name it, so its sound counts, but only as far as
+            # the chat is about the words at all.
+            fit = max(own[chat.id], default=0.0) / best if best > 0 else 0.0
+            named_here = AGAIN_NAMED if chat.id in theirs else 0.0
+            plans = self._rank.plans(chat) or [0.0] * len(chat.messages)
+            for index, (score, plan) in enumerate(zip(own[chat.id], plans, strict=True)):
+                value = score / whole + named_here + plan * fit
+                value *= _fresh(chat, index, newest)
+                if value >= AGAIN_FLOOR and (chat.id, index) not in self._read:
+                    ranked.append((value, chat.messages[index].at, chat, index))
+        ranked.sort(key=lambda found: found[:2], reverse=True)
+        kept: dict[str, set[int]] = {}
+        for _, _, chat, index in ranked:
+            rows = kept.setdefault(chat.id, set())
+            rows |= {
+                i
+                for i in range(index - LOOK_BEFORE, index + 2)
+                if 0 <= i < len(chat.messages) and (chat.id, i) not in self._read
+            }
+            if sum(map(len, kept.values())) >= LOOK_MESSAGES:
+                break
+        self.shown = [(c, sorted(kept[c.id])) for c in self._chats if c.id in kept]
+        self.peeked = [c for c, _ in self.shown if c.id not in self.opened]
+        return bool(self.shown)
+
     def _people(self, names: Sequence[str], topic: frozenset[str]) -> bool:
         """Their messages about the topic, with what came right after and the newest ones; without
         a mention, the newest messages."""
@@ -267,6 +314,14 @@ class Look:
         if ranked and ranked[0][0] >= self._rank.whole(topic) / 2:
             return ranked[0][1]
         return min(theirs, key=lambda c: len(participants(c)), default=None)
+
+    def _named(self, question: str) -> list[str]:
+        """The people a question names."""
+        names: list[str] = []
+        for word in _CAPITALIZED.findall(question):
+            if self._names_someone(word) and not any(word in n.split() for n in names):
+                names.append(self._full_name(question, word))
+        return names
 
     def _names_someone(self, word: str) -> bool:
         """A whole word of a chat's name or of one of its people ("Is" is not "Chris")."""

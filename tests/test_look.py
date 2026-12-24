@@ -186,3 +186,37 @@ def test_room_left_over_goes_to_what_came_earlier():
     look = Look([Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))])
     assert look.first("Where are Hana and I doing pottery class?")
     assert "Quarry Lake" in _text(look)
+
+
+def test_looking_again_shows_only_what_was_not_shown_from_any_chat():
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    long = [[29 - n / 20, "Hana Sato", f"Long day number {n}"] for n in range(500)]
+    long[100] = [24, "Hana Sato", "The vet can see Biscuit at 4:10"]
+    vet = [[3, "Milo Pike", "Our vet moved to Elm Street"], [2.9, "Me", "good to know"]]
+    chats = (
+        Chat("c1", "imessage", "Hana Sato", from_rows(long, now)),
+        Chat("c2", "imessage", "Milo Pike", from_rows(vet, now)),
+    )
+    look = Look(chats)
+    assert look.first("What did Hana say about her day?")
+    first = {(c.id, i) for c, rows in look.shown for i in rows}
+    assert ("c1", 100) not in first
+    assert look.again("vet Biscuit")
+    second = {(c.id, i) for c, rows in look.shown for i in rows}
+    assert ("c1", 100) in second and ("c2", 0) in second and not first & second
+    assert look.again("vet Biscuit") is False
+
+
+def test_looking_again_brings_back_what_a_prompt_left_out(world):
+    look = Look(world[1])
+    assert look.first("What time is lunch with Grandpa Joe on Sunday?")
+    chat, rows = look.shown[0]
+    index = max(rows, key=lambda i: "lunch" in chat.messages[i].text.casefold())
+    look.leave_out(chat, index)
+    assert look.again("lunch Grandpa Joe")
+    assert any(c.id == chat.id and index in rows for c, rows in look.shown)
+
+
+def test_looking_again_for_what_nobody_said_finds_nothing(world):
+    look = Look(world[1])
+    assert not look.again("zzz qqq")
