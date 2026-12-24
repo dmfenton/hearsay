@@ -14,6 +14,8 @@ from dataclasses import dataclass
 @dataclass(frozen=True, slots=True)
 class Bank:
     first: list[str]
+    # Names no one would guess from the real one.
+    nicks: list[str]
     last: list[str]
     places: list[str]
     # What the texts call a plan or a thing, and other words for it.
@@ -128,6 +130,7 @@ OK = ("No problem", "Got it", "Ok, thanks for telling me", "That's fine", "All g
 
 WORK = Bank(
     FIRST,
+    ["Biscuit", "Captain", "Moose", "Pickle", "Sparky"],
     LAST,
     PLACES,
     EVENTS,
@@ -184,6 +187,14 @@ WORK = Bank(
         "relay": ("{0} says to expect them at {1} for {2}, I'm coming at {3}",),
         "was": ("That was fun! {} at {} was a good time for me",),
         "again": ("{} again {} at {}?",),
+        "nickname": ("Funny, everyone at work calls {} {}", "You know {} goes by {} now?"),
+        "relative": ("My {} {} is in town soon, you two would get along",),
+        "own kin": ("As your {}, I'm allowed to say you need a haircut",),
+        "news": ("{0} asked me to tell you, {1} is at {2} now",),
+        "one of two": ("Just {0} {1}: can that one be at {2}?",),
+        "booked": ("We got a spot at {} for {}",),
+        "trade": ("We found a new {1}, {0}. So nice",),
+        "coming": ("I can be at your place at {}",),
         "can't": ("Can't that day, sorry", "I'll have to pass, thanks though"),
     },
 )
@@ -192,6 +203,7 @@ HELD = Bank(
     """Astrid Benoit Carys Dmitri Esme Fintan Gwen Hamza Imogen Jorge Katya Leopold Maeve Nikhil
 Olwen Percy Quentin Rosalind Stellan Tamsin Ulrich Vera Wendell Ximena Yosef Zelda Bronwyn Cedric
 Dalia Ephraim Freya Gideon Henrike Ishaan""".split(),
+    ["Doc", "Peanut", "Turbo", "Waffles", "Ziggy"],
     """Abbott Bakshi Corrigan Dvorak Eklund Fontaine Gallo Hadley Ivanov Jarrett Kowal Lachance
 Mbeki Nakata Olsen Prescott Quill Romero Sorensen Thackeray""".split(),
     """Cedar Room|the Blue Heron|Tilly's|Foxglove Farm|the Rusty Anchor|Orchard Hall|Noodle Bar 9
@@ -306,6 +318,14 @@ Mbeki Nakata Olsen Prescott Quill Romero Sorensen Thackeray""".split(),
         "relay": ("Talked to {0}, they get to {2} at {1}. Me, more like {3}",),
         "was": ("Still tired from {} last time, {} is late for me",),
         "again": ("Next {} is {}, {}",),
+        "nickname": ("Why does the whole team say {1} when they mean {0}, haha",),
+        "relative": ("Did I tell you {1}, my {0}, is visiting?",),
+        "own kin": ("Being your {} is a full time job, you know",),
+        "news": ("Did {0} reach you? They want {1} at {2} instead",),
+        "one of two": ("The {0} on {1} will start {2}, the other one is as planned",),
+        "booked": ("{} it is for {}, I called them",),
+        "trade": ("{0} is the {1} I told you about, call them",),
+        "coming": ("I'll ring your bell around {}",),
         "can't": ("Sadly I'm away then", "Won't work for me, next time"),
     },
 )
