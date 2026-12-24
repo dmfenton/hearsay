@@ -1,6 +1,6 @@
 """Scores Hearsay on questions this Mac writes from your own texts. Prints counts and nothing else.
 
-    uv run python scripts/own-texts-eval.py [--count 50] [--model ID] [--again] [--apart]
+    uv run python scripts/own-texts-eval.py [--count 50] [--model ID] [--again]
 
 The local model reads a stretch of a chat, picks one fact and asks for it in other words. Code
 keeps the question only if the fact is really in that message and the model can answer it from
@@ -86,7 +86,7 @@ def _write(model: ChatModel, chat: Chat, start: int, now: datetime) -> dict[str,
     # From the stretch alone, and what came after it, the answer must be that fact.
     near = Chat(chat.id, chat.service, chat.name, chat.messages[start : start + STRETCH + AFTER])
     shown = numbered([Line(near, i) for i in range(len(near.messages))])
-    system = answer.prompt(question, f"{now.astimezone():%A %B %-d, %Y}")
+    system = answer.PROMPT.format(today=f"{now.astimezone():%A %B %-d, %Y}")
     said = answer.read_answer(_ask(model, system, f"{shown}\n\nQuestion: {question}"))
     if not _same(model, question, fact, said):
         return None
@@ -131,10 +131,17 @@ def write_questions(
     return made
 
 
-def _place(look: Look, case: dict[str, Any]) -> str:
-    """Whether the message is in the first excerpt, in the second, or missed."""
+def _place(
+    look: Look, case: dict[str, Any], model: ChatModel | None = None, now: datetime | None = None
+) -> str:
+    """Whether the message is in the first excerpt, in the second, or missed. With the model, only
+    what fits its prompt counts."""
     for title, show in (("first", look.first), ("second", look.second)):
-        if show(case["question"]) and any(
+        if not show(case["question"]):
+            continue
+        if model and now:
+            answer.prompt(model, look, case["question"], now)
+        if any(
             c.id == case["chat"] and c.messages[i].at.isoformat() == case["at"]
             for c, rows in look.shown
             for i in rows
@@ -143,62 +150,13 @@ def _place(look: Look, case: dict[str, Any]) -> str:
     return "missed"
 
 
-class Recorder:
-    """Passes everything on to the model, and keeps the last question put to it and its reply."""
-
-    def __init__(self, model: ChatModel) -> None:
-        self._model = model
-        self.said: list[dict[str, str]] = []
-
-    def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
-        reply = self._model.chat(messages, max_tokens)
-        self.said = [*messages, {"role": "assistant", "content": reply}]
-        return reply
-
-
-# "3. Ann: see you at 4 [I = Ann]"
-_SHOWN = re.compile(r"^\d+\. ([^:]*): (.*)$")
-
-
-def _signs(question: str, said: str, shown: str, match: float) -> list[str]:
-    """What code alone can see that may mean an answer is wrong."""
-    rows = [found.groups() for line in shown.split("\n") if (found := _SHOWN.match(line))]
-    people = stems(" ".join(line for line in shown.split("\n") if line.startswith("Chat ")))
-    people |= stems(" ".join(who for who, _ in rows))
-    topic = stems(" ".join(topic_words(question))) - people
-    texts = [stems(text) for _, text in rows]
-    everything = frozenset[str]().union(*texts)
-    fits = stems(said) - people - topic
-    best = max(range(len(texts)), key=lambda i: len(texts[i] & fits), default=0)
-    near = frozenset[str]().union(*texts[max(0, best - 2) : best + 3])
-    numbers = set(re.findall(r"\d+", said))
-    signs = {
-        "a word asked about is in no message": not topic <= everything,
-        "most words asked about are in no message": len(topic & everything) * 2 < len(topic),
-        "a word asked about is not near the answer": not topic <= near,
-        "most words asked about are not near the answer": len(topic & near) * 2 < len(topic),
-        "a number in the answer is in no message": not numbers <= set(re.findall(r"\d+", shown)),
-        "search matched less than half": match < 0.5,
-        "search matched less than three quarters": match < 0.75,
-    }
-    return ["any answer", *(name for name, there in signs.items() if there)]
-
-
-def _apart(recorder: Recorder, question: str, said: str, match: float) -> tuple[bool, list[str]]:
-    """Whether the second look takes the answer back, and the signs of trouble in it."""
-    shown = recorder.said[1]["content"].rsplit("\n\nQuestion:", 1)[0]
-    asked = [*recorder.said, {"role": "user", "content": answer.SECOND_LOOK}]
-    second = recorder.chat(asked, answer.REPLY_TOKENS)
-    return not answer.stands(said, second, shown), _signs(question, said, shown, match)
-
-
 def _save(path: Path, cases: Sequence[dict[str, Any]]) -> None:
     path.unlink(missing_ok=True)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
         json.dump(cases, handle)
 
 
-def run(count: int, model_id: str, again: bool, apart: bool) -> None:
+def run(count: int, model_id: str, again: bool) -> None:
     now = datetime.now(UTC)
     kept = paths.support() / "own-questions.json"
     with one_model(wait=True):
@@ -229,47 +187,21 @@ def run(count: int, model_id: str, again: bool, apart: bool) -> None:
                 kind = "reworded" if reworded else "same words"
                 print(f"{title:16} {kind:11} {dict(places)} of {places.total()}")
         model = engine.load(model_id)
-        recorder = Recorder(model)
         outcomes: Counter[tuple[str, str]] = Counter()
-        signs: Counter[tuple[str, bool, str]] = Counter()
         seconds: list[float] = []
-        extra: list[float] = []
         for case, ranker in zip(cases, meaning, strict=True):
-            place = _place(Look(texts.chats, ranker), case)
+            place = _place(Look(texts.chats, ranker), case, model, now)
             started = time.monotonic()
-            said = answer.ask(
-                recorder,
-                texts.chats,
-                case["question"],
-                now=now,
-                ranker=ranker,
-                second_look=not apart,
-            ).answer
+            said = answer.ask(model, texts.chats, case["question"], now=now, ranker=ranker).answer
             seconds.append(time.monotonic() - started)
             silent = said == answer.NOT_FOUND
-            taken_back, seen = False, []
-            if apart and not silent:
-                topic = stems(" ".join(topic_words(case["question"])))
-                match = max(ranker.chat(c, topic) for c in texts.chats) / (ranker.whole(topic) or 1)
-                started = time.monotonic()
-                taken_back, seen = _apart(recorder, case["question"], said, match)
-                extra.append(time.monotonic() - started)
             same = not silent and _same(model, case["question"], case["fact"], said)
             outcome = "right" if same else "not found" if silent else "different"
             outcomes[outcome, "search missed" if place == "missed" else "search found"] += 1
-            for sign in seen:
-                signs[sign, taken_back, outcome] += 1
         model.close()
     for (outcome, place), number in sorted(outcomes.items()):
         print(f"{outcome:10} {place:14} {number}")
     print(f"{sorted(seconds)[len(seconds) // 2]:.1f} s for a typical answer" if seconds else "")
-    if extra:
-        print(f"{sorted(extra)[len(extra) // 2]:.1f} s for a typical second look")
-        for sign in dict.fromkeys(name for name, _, _ in signs):
-            print(sign)
-            for title, back in (("taken back", True), ("let stand", False)):
-                counts = [f"{o} {signs[sign, back, o]}" for o in ("right", "different")]
-                print(f"  {title:10} {', '.join(counts)}")
 
 
 def main() -> int:
@@ -277,10 +209,9 @@ def main() -> int:
     parser.add_argument("--count", type=int, default=50)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--again", action="store_true", help="write new questions")
-    parser.add_argument("--apart", action="store_true", help="score the second look on its own")
     args = parser.parse_args()
     try:
-        run(args.count, args.model, args.again, args.apart)
+        run(args.count, args.model, args.again)
     except Exception as error:  # a traceback could quote a message
         print(f"failed: {type(error).__name__}", file=sys.stderr)
         return 1

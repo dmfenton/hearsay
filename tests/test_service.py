@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 from conftest import Scripted
 from test_meaning import Points
@@ -26,7 +28,7 @@ def mac(world, monkeypatch):
 
     def load(_):
         order.append("model loaded")
-        return Model(['{"changes": "", "answer": "At 1:15."}', '{"words": "1:15", "given": "yes"}'])
+        return Model([json.dumps({"changes": "", "answer": "At 1:15."})])
 
     texts = feed.Feed(chats, "fresh", {"messages": "ok"}, now)
     monkeypatch.setattr(feed, "load", lambda **_: texts)

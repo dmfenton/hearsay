@@ -34,6 +34,9 @@ class Traced:
         print("   >", " ".join(reply.split())[:240], file=sys.stderr, flush=True)
         return reply
 
+    def tokens(self, text: str) -> int:
+        return self._model.tokens(text)
+
 
 def _filler(raw: Mapping[str, Any]) -> list[list[Any]]:
     """Everyday chatter around the messages that matter: `lines` in turn, from `people` in turn,

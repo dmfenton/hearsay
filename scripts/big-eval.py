@@ -15,6 +15,7 @@ import json
 import time
 from collections import Counter
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -36,7 +37,14 @@ from hearsay.model import DEFAULT_MODEL
 from hearsay.rank import Ranker
 
 
-def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any], steps: int) -> bool:
+def found(
+    model: answer.ChatModel,
+    chats: Sequence[Chat],
+    ranker: Ranker,
+    case: dict[str, Any],
+    now: datetime,
+    steps: int,
+) -> bool:
     """Every message that settles the question was in an excerpt the model read; it reads the
     second one only when the first says nothing."""
     look = Look(chats, ranker)
@@ -44,6 +52,7 @@ def found(chats: Sequence[Chat], ranker: Ranker, case: dict[str, Any], steps: in
     for show in (look.first, look.second):
         if read < steps and show(case["question"]):
             read += 1
+            answer.prompt(model, look, case["question"], now)  # leaves out what does not fit
             text = "\n".join(c.messages[i].text for c, rows in look.shown for i in rows)
             if all(need in text for need in case["needs"]):
                 return True
@@ -129,7 +138,7 @@ def main() -> None:
                 "needs": case["needs"],
                 "answer": said,
                 "outcome": _judge(case, said),
-                "found": found(chats, ranker, case, result.steps),
+                "found": found(model, chats, ranker, case, now, result.steps),
             }
             rows.append(row)
             if args.show and row["outcome"] != "right":

@@ -89,6 +89,9 @@ class MlxModel:
     def close(self) -> None:
         """Nothing to release: MLX frees the model with the process."""
 
+    def tokens(self, text: str) -> int:
+        return len(self._tokenizer.encode(text, add_special_tokens=False))
+
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
         rendered = self._tokenizer.apply_chat_template(
             list(messages), add_generation_prompt=True, enable_thinking=False, tokenize=False

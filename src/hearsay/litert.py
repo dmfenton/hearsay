@@ -11,8 +11,7 @@ from typing import Any
 from hearsay.model import ModelUnavailable, reply_complete, visible_reply, weights_file
 
 # The engine reserves room for this many tokens when it loads.
-# limit: 48 messages of 200 characters with their notes, the prompt, the answer and the second look
-# at it are under 7,000.
+# limit: 36 messages of 200 characters with their notes, the prompt and the reply are under 6,000.
 CONTEXT_TOKENS = 8_192
 
 
@@ -49,18 +48,12 @@ class LiteRtModel:
             raise ModelUnavailable(type(error).__name__) from error
         # Tokens the model may think for before each reply; 0 leaves thinking off.
         self.thinking = 0
-        # The last conversation and what was said in it, for a follow-up question.
-        self._open: Any = None
-        self._said: list[dict[str, str]] = []
-
-    def _forget(self) -> None:
-        if self._open is not None:
-            self._open.close()
-        self._open = None
 
     def close(self) -> None:
-        self._forget()
         self._engine.close()
+
+    def tokens(self, text: str) -> int:
+        return len(self._engine.tokenize(text))
 
     def _thinks(self) -> dict[str, Any]:
         if not self.thinking:
@@ -68,45 +61,27 @@ class LiteRtModel:
         config = self._lm.ThinkingConfig(enable_thinking=True, thinking_token_budget=self.thinking)
         return {"thinking_config": config}
 
-    def _conversation(self, before: list[dict[str, str]]) -> Any:
-        """The open one when these messages are what was said in it, so a follow-up doesn't read
-        them all again; else a new one."""
-        if self._open is None or self._said != before:
-            self._forget()
-            self._said = before
-            self._open = self._engine.create_conversation(
-                messages=before,
-                # Always the likeliest token, as with MLX.
-                sampler_config=self._lm.SamplerConfig(top_k=1, temperature=0.0),
-                automatic_tool_calling=False,
-                **self._thinks(),
-            )
-        return self._open
-
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
-        before = [dict(m) for m in messages[:-1]]
-        goes_on = self._open is not None and self._said == before
-        reply = self._reply(self._conversation(before), messages[-1]["content"], max_tokens)
-        if goes_on and not reply:
-            # Stopping the last reply early now and then also stops the next one before it starts.
-            self._forget()
-            reply = self._reply(self._conversation(before), messages[-1]["content"], max_tokens)
-        self._said = [*before, dict(messages[-1]), {"role": "assistant", "content": reply}]
-        return reply
-
-    def _reply(self, conversation: Any, asked: str, max_tokens: int) -> str:
+        conversation = self._engine.create_conversation(
+            messages=[dict(m) for m in messages[:-1]],
+            # Always the likeliest token, as with MLX.
+            sampler_config=self._lm.SamplerConfig(top_k=1, temperature=0.0),
+            automatic_tool_calling=False,
+            **self._thinks(),
+        )
         # Thoughts count toward the output limit, so they get their own room.
         limit = max_tokens + self.thinking
         text, whole = "", ""
         try:
-            for part in conversation.send_message_stream(asked, max_output_tokens=limit):
+            for part in conversation.send_message_stream(
+                messages[-1]["content"], max_output_tokens=limit
+            ):
                 if whole:  # stopped; what is left of the stream is dropped
                     continue
                 text += _text(part)
                 if text.rstrip().endswith("}") and reply_complete(text):
                     whole = text
                     conversation.cancel_process()
-        except BaseException:
-            self._forget()
-            raise
+        finally:
+            conversation.close()
         return visible_reply(whole or text)
