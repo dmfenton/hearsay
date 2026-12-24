@@ -82,10 +82,10 @@ def prompt(question: str, today: str) -> str:
 # it right?" instead made the model take back half of its right answers on loosely worded chats;
 # having it copy the words keeps it to what somebody wrote.
 SECOND_LOOK = """Look at your answer again. Reply with only this JSON:
-{"asked": "what exactly is asked, in a few words", "words": "the words in the messages that give \
-it, copied, or none", "given": "yes" or "no"}
-The words may lean on other messages, such as a change, a trade, a yes to an offer, a sum or a
-reason given in passing: then given is yes. It is no when they are about another person or thing,
+{"asked": "what exactly is asked, in a few words", "words": "the latest words in the messages that \
+your answer rests on, copied, from more than one if needed, or none", "given": "yes" or "no"}
+given is yes when your answer follows from the messages, also after a change, a trade, a yes to an
+offer, a sum or a reason given in passing. It is no when they are about another person or thing,
 when they only come close (a start but no end, a thing but not how many or whose), or when nobody
 wrote the reason, name, amount or yes."""
 
