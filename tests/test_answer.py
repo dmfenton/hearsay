@@ -12,8 +12,8 @@ from hearsay.feed import Chat, from_rows
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
 
 
-STANDS = '{"from": [1], "gap": "nothing", "answered": "yes"}'
-FALLS = '{"from": [1], "gap": "the reason", "answered": "no"}'
+STANDS = '{"asked": "the time", "words": "1:15", "given": "yes"}'
+FALLS = '{"asked": "the reason", "words": "none", "given": "no"}'
 
 
 def _reply(text: str) -> str:

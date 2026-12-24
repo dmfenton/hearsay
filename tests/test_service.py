@@ -26,7 +26,7 @@ def mac(world, monkeypatch):
 
     def load(_):
         order.append("model loaded")
-        return Model(['{"changes": "", "answer": "At 1:15."}', '{"from": [1], "answered": "yes"}'])
+        return Model(['{"changes": "", "answer": "At 1:15."}', '{"words": "1:15", "given": "yes"}'])
 
     texts = feed.Feed(chats, "fresh", {"messages": "ok"}, now)
     monkeypatch.setattr(feed, "load", lambda **_: texts)
