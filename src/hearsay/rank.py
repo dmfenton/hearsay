@@ -88,6 +88,10 @@ class Ranker:
         """The score of a message that covers the whole topic."""
         return self._weight(topic)
 
+    def plans(self, chat: Chat) -> Sequence[float]:
+        """How much each message sounds like it settles or changes a plan; empty when unknown."""
+        return ()
+
     def own(self, chat: Chat, topic: frozenset[str], who: str = "") -> list[float]:
         """Each message's score by its own words; more when a person asked about wrote it."""
         asked = stems(who)

@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import stat
 from dataclasses import replace
+from datetime import datetime
 
+import numpy as np
 import pytest
 
-from hearsay.look import Look
-from hearsay.meaning import SIZE, Index, passages
+from hearsay.feed import Chat, from_rows
+from hearsay.look import LOOK_MESSAGES, Look
+from hearsay.meaning import SIZE, Index, MeaningRanker, passages
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
 
@@ -112,3 +115,57 @@ def test_a_text_the_model_refuses_is_left_to_its_words(world, tmp_path):
     assert index.add(chats, Refuses(), float("inf")) == 0
     look = Look(chats, index.ranker(LUNCH, chats, Refuses()))
     assert look.first(LUNCH) and look.shown[0][0].name == "Grandpa Joe"
+
+
+def _busy() -> tuple[Chat, ...]:
+    """A plan, dozens of messages, then a change that does not name it."""
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    rows = [
+        [12, "Hana Sato", "Tennis on Friday at 4:10?"],
+        [5, "Hana Sato", "stuck at work, an hour later ok?"],
+        [4.995, "Me", "sure"],
+        *[[28 * n / 200, "Hana Sato", f"Long day number {n}"] for n in range(200)],
+    ]
+    return (Chat("c1", "imessage", "Hana Sato", from_rows(rows, now)),)
+
+
+def test_a_change_that_does_not_name_the_plan_is_found_in_a_busy_chat():
+    chats = _busy()
+    question = "What time is tennis with Hana?"
+    nothing = [0.0] * len(chats[0].messages)
+    sounds = [float("hour later" in m.text) for m in chats[0].messages]
+    for plans, found in ((nothing, False), (sounds, True)):
+        look = Look(chats, MeaningRanker(chats, {"c1": nothing}, {"c1": plans}))
+        assert look.first(question)
+        rows = look.shown[0][1]
+        text = " ".join(chats[0].messages[i].text for i in rows)
+        assert ("an hour later" in text) is found and len(rows) <= LOOK_MESSAGES
+        assert "4:10" in text
+
+
+def test_how_much_a_message_sounds_like_a_plan_is_kept(world, tmp_path):
+    _, chats = world
+    path = tmp_path / "meaning.npz"
+    index = Index(path)
+    index.add(chats, Points(), float("inf"))
+    index.save()
+    plans = Index(path).plans(chats)
+    assert plans == index.plans(chats)
+    assert all(0 < chance < 1 for rows in plans.values() for chance in rows)
+
+
+def test_an_index_without_plans_is_filled_in(world, tmp_path):
+    _, chats = world
+    path = tmp_path / "meaning.npz"
+    Index(path).save()
+    index = Index(path)
+    index.add(chats, Points(), float("inf"))
+    index.save()
+    with np.load(path) as saved:
+        np.savez(path, keys=saved["keys"], vectors=saved["vectors"])
+    again = Points()
+    old = Index(path)
+    assert not any(any(rows) for rows in old.plans(chats).values())
+    assert old.add(chats, again, float("inf")) == 0
+    # Only each message by itself is embedded, not its passage again.
+    assert again.seen and all(text.startswith("title: none") for text in again.seen)
