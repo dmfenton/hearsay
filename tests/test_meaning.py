@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import stat
+from dataclasses import replace
 
 import pytest
 
@@ -93,3 +94,21 @@ def test_an_unreadable_file_starts_over(world, tmp_path, content):
     path = tmp_path / "meaning.npz"
     path.write_bytes(content)
     assert Index(path).add(world[1], Points(), 0.0) > 0
+
+
+def test_a_long_message_is_cut_to_what_the_model_is_shown(world):
+    chat = world[1][0]
+    long = replace(chat, messages=tuple(replace(m, text="word " * 5_000) for m in chat.messages))
+    assert max(len(p) for p in passages(long)) < 1_000
+
+
+def test_a_text_the_model_refuses_is_left_to_its_words(world, tmp_path):
+    class Refuses(Points):
+        def embed(self, text):
+            return None
+
+    chats = world[1]
+    index = Index(tmp_path / "meaning.npz")
+    assert index.add(chats, Refuses(), float("inf")) == 0
+    look = Look(chats, index.ranker(LUNCH, chats, Refuses()))
+    assert look.first(LUNCH) and look.shown[0][0].name == "Grandpa Joe"

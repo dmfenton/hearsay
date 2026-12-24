@@ -19,7 +19,7 @@ from typing import Any
 
 from hearsay import answer, dates, engine, paths
 from hearsay.feed import Chat, from_rows
-from hearsay.meaning import Index, LiteRtEmbedder, MeaningRanker
+from hearsay.meaning import Index, LiteRtEmbedder
 from hearsay.rank import Ranker
 
 
@@ -103,9 +103,7 @@ def passed(case: Mapping[str, Any], said: str, now: datetime) -> bool:
     )
 
 
-def rankers(
-    embedder: LiteRtEmbedder, name: str, scratch: Path
-) -> tuple[list[MeaningRanker], float]:
+def rankers(embedder: LiteRtEmbedder, name: str, scratch: Path) -> tuple[list[Ranker], float]:
     """One set's search by meaning, a ranker per question, and the seconds it took to embed."""
     document = cases(name)
     _, chats = synthetic(document)

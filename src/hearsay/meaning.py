@@ -20,6 +20,7 @@ from zipfile import BadZipFile
 import numpy as np
 from numpy.typing import NDArray
 
+from hearsay.answer import TEXT_CHARS
 from hearsay.feed import Chat
 from hearsay.model import MEANING_MODEL, ModelUnavailable, weights_file
 from hearsay.rank import AGE_DISCOUNT, Ranker
@@ -40,7 +41,9 @@ WEIGHT = 2.0
 
 
 class Embedder(Protocol):
-    def embed(self, text: str) -> Sequence[float]: ...
+    def embed(self, text: str) -> Sequence[float] | None:
+        """None when the model refuses this text."""
+        ...
 
 
 class LiteRtEmbedder:
@@ -64,8 +67,11 @@ class LiteRtEmbedder:
         except Exception as error:  # an absent package or weights are one typed state
             raise ModelUnavailable(type(error).__name__) from error
 
-    def embed(self, text: str) -> Sequence[float]:
-        vector: Sequence[float] = self._engine.compute_embedding(text, self._options).embedding
+    def embed(self, text: str) -> Sequence[float] | None:
+        try:
+            vector: Sequence[float] = self._engine.compute_embedding(text, self._options).embedding
+        except RuntimeError:  # its own error for a text it can't take, such as a very long one
+            return None
         return vector
 
     def close(self) -> None:
@@ -73,8 +79,10 @@ class LiteRtEmbedder:
 
 
 def passages(chat: Chat) -> list[str]:
-    """What is embedded for each message: it and its neighbours, under the chat's name."""
-    texts = [f"{m.sender}: {m.text}" for m in chat.messages]
+    """What is embedded for each message: it and its neighbours, under the chat's name. Of a long
+    one, only what the answering model is shown: the search model refuses texts of several
+    thousand characters."""
+    texts = [f"{m.sender}: {' '.join(m.text.split())[:TEXT_CHARS]}" for m in chat.messages]
     return [
         PASSAGE.format(chat.name, "\n".join(texts[max(0, i - AROUND) : i + AROUND + 1]))
         for i in range(len(texts))
@@ -106,7 +114,8 @@ class Index:
 
     def add(self, chats: Sequence[Chat], embedder: Embedder, seconds: float) -> int:
         """Embed messages that have no vector yet, newest first, for this long at most. Returns
-        how many are left; the next question goes on with them."""
+        how many are left; the next question goes on with them. One the model refuses is found by
+        its words alone."""
         rows = [
             (m.at, text)
             for chat in chats
@@ -119,8 +128,10 @@ class Index:
         for key, text in missing.items():
             if time.monotonic() >= ends:
                 break
-            self._rows[key] = np.asarray(embedder.embed(text), dtype=np.float32)
             left -= 1
+            vector = embedder.embed(text)
+            if vector is not None:
+                self._rows[key] = np.asarray(vector, dtype=np.float32)
         return left
 
     def keep_only(self, chats: Sequence[Chat]) -> None:
@@ -164,8 +175,11 @@ class Index:
 
         return {ident: [share(s) for s in rows] for ident, rows in raw.items()}
 
-    def ranker(self, question: str, chats: Sequence[Chat], embedder: Embedder) -> MeaningRanker:
-        return MeaningRanker(chats, self.standouts(embedder.embed(QUERY.format(question)), chats))
+    def ranker(self, question: str, chats: Sequence[Chat], embedder: Embedder) -> Ranker:
+        query = embedder.embed(QUERY.format(question))
+        if query is None:
+            return Ranker(chats)
+        return MeaningRanker(chats, self.standouts(query, chats))
 
 
 class MeaningRanker(Ranker):

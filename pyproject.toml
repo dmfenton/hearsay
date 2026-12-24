@@ -1,6 +1,6 @@
 [project]
 name = "hearsay"
-version = "1.1.0"
+version = "1.2.0"
 description = "Ask your AI about your texts. A local model reads them; only the answer leaves your Mac."
 readme = "README.md"
 license = "MIT"
