@@ -7,20 +7,26 @@ import pytest
 from conftest import Scripted
 
 from hearsay import answer, evaluate
-from hearsay.answer import NOT_FOUND, Line, not_found, read_answer
+from hearsay.answer import NOT_FOUND, Line, not_found, part, read_answer
 from hearsay.feed import Chat, from_rows
 from hearsay.look import Look
+from hearsay.meaning import MeaningRanker
+from hearsay.rank import stems
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
+
+
+# Every line there may be: nothing is left out.
+PICKS = json.dumps({"lines": list(range(1, 40))})
 
 
 def _reply(text: str) -> str:
     return json.dumps({"changes": "", "answer": text})
 
 
-def test_a_question_takes_one_model_call(world):
+def test_a_question_takes_a_pick_and_an_answer(world):
     now, chats = world
-    model = Scripted([_reply("It moved to 1:15.")])
+    model = Scripted([PICKS, _reply("It moved to 1:15.")])
     result = answer.ask(model, chats, LUNCH, now=now)
     assert (result.status, result.answer, result.steps) == ("answered", "It moved to 1:15.", 1)
     system, user = model.seen[0]
@@ -33,12 +39,47 @@ def test_not_found_tries_the_next_best_chats_once(world):
     now, chats = world
 
     question = "Are swim lessons on this Wednesday?"
-    replies = [_reply("Not found in the texts."), _reply("Yes, they are.")]
+    replies = [PICKS, _reply("Not found in the texts."), _reply("Yes, they are.")]
     twin = replace(next(c for c in chats if c.name == "Dolphins swim team"), id="twin", name="Pool")
     model = Scripted(replies)
     result = answer.ask(model, [*chats, twin, replace(twin, id="third")], question, now=now)
     assert (result.status, result.steps) == ("answered", 2)
-    assert model.seen[0] != model.seen[1]
+    assert model.seen[0] != model.seen[2]
+
+
+def _tennis(now, plans=()):
+    said = ("Long day", "Tennis Friday?", "The bus was late", "Can you do Sunday?", "ok", "Lovely")
+    rows = [[5 - n / 2, "Hana Sato", text] for n, text in enumerate(said)]
+    chat = Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))
+    chances = {"c1": [float(n in plans) for n in range(len(said))]}
+    return [chat], MeaningRanker([chat], {"c1": [0.0] * len(said)}, chances)
+
+
+def test_the_answer_is_given_from_the_picked_messages_alone(world):
+    now, _ = world
+    chats, _ = _tennis(now)
+    model = Scripted(['{"lines": [2, 99]}', _reply("Friday.")])
+    assert answer.ask(model, chats, "When is tennis?", now=now).answer == "Friday."
+    assert "2. Hana Sato: Tennis Friday?" in model.seen[0][1]["content"]
+    said = [t for t in model.seen[1][1]["content"].splitlines() if t.startswith("Hana Sato: ")]
+    assert len(said) == 1 and "Tennis Friday?" in said[0]
+
+
+def test_a_later_change_of_plan_is_kept_with_the_picked_messages(world):
+    now, _ = world
+    chats, ranker = _tennis(now, plans=(0, 3))
+    model = Scripted(['{"lines": [2]}', _reply("Sunday.")])
+    answer.ask(model, chats, "When is tennis?", now=now, ranker=ranker)
+    read = model.seen[1][1]["content"]
+    assert "Can you do Sunday?" in read and "Hana Sato: ok" in read
+    assert not any(text in read for text in ("Long day", "bus", "Lovely"))
+
+
+def test_nothing_picked_is_not_found(world):
+    now, _ = world
+    chats, _ = _tennis(now)
+    result = answer.ask(Scripted(['{"lines": []}']), chats, "When is tennis?", now=now)
+    assert (result.status, result.answer) == ("not_found", NOT_FOUND)
 
 
 def test_nothing_that_matches_needs_no_model(world):
@@ -49,7 +90,7 @@ def test_nothing_that_matches_needs_no_model(world):
 
 def test_a_reply_that_cannot_be_read_is_no_answer(world):
     now, chats = world
-    result = answer.ask(Scripted(["no JSON here"] * 2), chats, LUNCH, now=now)
+    result = answer.ask(Scripted(["no JSON here"] * 4), chats, LUNCH, now=now)
     assert result.status == "no_answer"
 
 
@@ -104,7 +145,7 @@ def test_a_long_prompt_leaves_out_the_least_useful_messages(world):
     ]
     rows[30] = [17, "Hana Sato", "Tennis on Friday at 4:10?"]
     chats = [Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))]
-    model, question = Scripted([_reply("At 4:10.")]), "What time is tennis with Hana?"
+    model, question = Scripted([PICKS, _reply("At 4:10.")]), "What time is tennis with Hana?"
     answer.ask(model, chats, question, now=now)
     system, user = model.seen[0]
     assert "4:10" in user["content"] and user["content"].endswith(question)
@@ -155,3 +196,32 @@ def test_an_open_question_is_not_answered_with_a_yes():
         ("What time?", NOT_FOUND),
     ):
         assert fix(question, said) == said
+
+
+def test_a_long_message_is_cut_to_the_part_about_the_question():
+    filler = "We were up all night and nobody slept. " * 8
+    text = f"{filler}The plumber comes Friday at 4:10. {filler}"
+    said = part(text, stems("plumber"), 80)
+    assert "The plumber comes Friday at 4:10." in said and len(said) <= 80
+    # With no word in common, a day or a number is the best guess, and then the start.
+    assert "4:10" in part(text, stems("pipes"), 80)
+    assert part(filler, stems("pipes"), 80).startswith("We were up")
+    assert part("Short  one", stems("pipes"), 80) == "Short one"
+    assert part("a" * 500, stems("pipes"), 80) == "a" * 80
+
+
+def test_long_messages_are_shortened_before_any_is_left_out(world):
+    now, _ = world
+    text = "Long day number {}. " + "So very tired of all this rain. " * 6
+    rows = [[20 - n / 10, "Hana Sato", text.format(n)] for n in range(20)]
+    chats = [Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))]
+    look, question = Look(chats), "Who is tired of the rain?"
+    assert look.first(question)
+    before = look.shown
+    assert len(before[0][1]) == 20
+    model = Scripted([])
+    system, user = answer.prompt(model, look, question, now)
+    lines = [line for line in user["content"].splitlines() if line.startswith("Hana Sato: ")]
+    assert look.shown == before and len(lines) == 20
+    assert min(map(len, lines)) < 100 < max(map(len, lines))
+    assert model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS
