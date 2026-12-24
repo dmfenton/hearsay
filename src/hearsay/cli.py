@@ -44,6 +44,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "prepare", help="Get search and the model ready ahead of a question (setup runs this)"
     )
+    remember = commands.add_parser(
+        "remember", help="Read ahead and keep private notes on plans and people (experimental)"
+    )
+    remember.add_argument("--minutes", type=float, default=60, help="Stop after this long")
     evaluate = commands.add_parser("eval", help="Score a model on the bundled synthetic chats")
     evaluate.add_argument("--model", help="A model id (default: the configured one)")
     evaluate.add_argument("--trace", action="store_true", help="Print each model reply")
@@ -97,6 +101,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return onboard.doctor()
     if args.command == "prepare":
         print(json.dumps({"status": service.prepare()}))
+        return 0
+    if args.command == "remember":
+        print(json.dumps(service.remember(args.minutes)))
         return 0
     if args.command == "eval":
         from hearsay.evaluate import main as evaluate

@@ -8,9 +8,9 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from hearsay import answer, engine, feed, paths
+from hearsay import answer, crawl, engine, feed, notes, paths
 from hearsay.meaning import Index, LiteRtEmbedder
 from hearsay.model import DEFAULT_MODEL, RETIRED_PICKS, ModelUnavailable
 from hearsay.rank import Ranker
@@ -65,14 +65,15 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
     started = time.monotonic()
     now = datetime.now(UTC)
     # The helper's fresh read of the texts (several seconds) runs while the search model loads.
-    with ThreadPoolExecutor(max_workers=1) as pool, one_model(wait=True):
+    with ThreadPoolExecutor(max_workers=1) as pool, _asking(), one_model(wait=True):
         reading = pool.submit(feed.load, days=days, now=now)
         embedder = _embedder()
         try:
             texts = reading.result()
             if texts.state == "unavailable":
                 return {"status": "texts_unavailable", "sources": dict(texts.sources)}
-            ranker = _ranker(embedder, texts, question, whole=days == feed.MAX_DAYS)
+            memory = _memory(texts, now=now, days=days)
+            ranker = _ranker(embedder, texts, question, memory, whole=days == feed.MAX_DAYS)
         finally:
             # Closed before the answering model loads, so their memory never adds up.
             if embedder is not None:
@@ -82,11 +83,17 @@ def ask(question: str, *, days: int = feed.MAX_DAYS) -> dict[str, object]:
         except ModelUnavailable as error:
             return {"status": "model_unavailable", "reason": str(error)}
         try:
-            result = answer.ask(model, texts.chats, question, now=now, ranker=ranker)
+            result = answer.ask(model, texts.chats, question, now=now, ranker=ranker, memory=memory)
         finally:
             model.close()
     seconds = round(time.monotonic() - started, 1)
     return {**result.as_json(), "feed": texts.state, "seconds": seconds}
+
+
+def _memory(texts: feed.Feed, *, now: datetime, days: int = feed.MAX_DAYS) -> notes.Memory:
+    """The notes these messages still back up; none until `hearsay remember` has run."""
+    saved = notes.load(paths.notes_file(), model_id())
+    return saved.fit(texts.chats, now - timedelta(days=days))
 
 
 def _embedder() -> LiteRtEmbedder | None:
@@ -98,16 +105,22 @@ def _embedder() -> LiteRtEmbedder | None:
 
 
 def _ranker(
-    embedder: LiteRtEmbedder | None, texts: feed.Feed, question: str, *, whole: bool
-) -> Ranker | None:
+    embedder: LiteRtEmbedder | None,
+    texts: feed.Feed,
+    question: str,
+    memory: notes.Memory,
+    *,
+    whole: bool,
+) -> Ranker:
+    chats = memory.labelled(texts.chats)
     if embedder is None:
-        return None
+        return Ranker(chats)
     index = Index(paths.index_file())
-    index.add(texts.chats, embedder, EMBED_SECONDS)
+    index.add(chats, embedder, EMBED_SECONDS)
     if whole:  # a question about fewer days must not drop the older ones
-        index.keep_only(texts.chats)
+        index.keep_only(chats)
     index.save()
-    return index.ranker(question, texts.chats, embedder)
+    return index.ranker(memory.question(question, texts.chats), chats, embedder)
 
 
 @contextmanager
@@ -124,6 +137,61 @@ def one_model(wait: bool) -> Iterator[bool]:
             yield True
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+@contextmanager
+def _asking() -> Iterator[None]:
+    """Tells `remember` that a question is waiting for the model."""
+    with paths.asking_lock().open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _question_waits() -> bool:
+    with paths.asking_lock().open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(handle, fcntl.LOCK_UN)
+        return False
+
+
+def remember(minutes: float) -> dict[str, object]:
+    """Read the messages that came since the last time and keep notes on them, for this long at
+    most. Makes way for a question after the stretch it is on, and goes on the next time."""
+    started = time.monotonic()
+    ends = started + minutes * 60
+    with one_model(wait=True):
+        texts = feed.load()
+        if texts.state == "unavailable":
+            return {"status": "texts_unavailable"}
+        memory = _memory(texts, now=datetime.now(UTC))
+        if all(memory.unread(chat) == len(chat.messages) for chat in texts.chats):
+            # Still saved: notes whose messages are gone must go too.
+            notes.save(memory, paths.notes_file(), model_id())
+            return {"status": "up_to_date"}
+        try:
+            model = engine.load(model_id())
+        except ModelUnavailable as error:
+            return {"status": "model_unavailable", "reason": str(error)}
+        try:
+            memory, tally = crawl.crawl(
+                model,
+                texts.chats,
+                memory,
+                save=lambda now: notes.save(now, paths.notes_file(), model_id()),
+                stop=lambda: time.monotonic() >= ends or _question_waits(),
+            )
+        finally:
+            model.close()
+    left = sum(len(chat.messages) - memory.unread(chat) for chat in texts.chats)
+    seconds = round(time.monotonic() - started, 1)
+    counts = {"messages": tally.messages, "notes": tally.kept, "left": left, "seconds": seconds}
+    return {"status": "partly_read" if left else "read", **counts}
 
 
 def prepare(progress: Callable[[int], None] = lambda left: None) -> str:

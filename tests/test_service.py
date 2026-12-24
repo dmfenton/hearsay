@@ -58,3 +58,18 @@ def test_setup_embeds_everything_first(mac):
     assert service.prepare(left.append) == "prepared"
     assert left == [0]
     assert mac == ["search closed", "model loaded", "model closed"]
+
+
+def test_remember_reads_everything_once(mac, monkeypatch):
+    class Reader:
+        def chat(self, messages, max_tokens):
+            return '{"notes": [], "people": []}'
+
+        def close(self):
+            mac.append("model closed")
+
+    monkeypatch.setattr(engine, "load", lambda _: Reader())
+    first = service.remember(60)
+    assert (first["status"], first["left"], mac) == ("read", 0, ["model closed"])
+    assert service.remember(60) == {"status": "up_to_date"}
+    assert mac == ["model closed"]

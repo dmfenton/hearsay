@@ -32,6 +32,16 @@ def index_file() -> Path:
     return support() / "meaning.npz"
 
 
+def notes_file() -> Path:
+    """What the model noted on plans and people, for `hearsay remember` (owner-only)."""
+    return support() / "notes.json"
+
+
+def asking_lock() -> Path:
+    """Held by a question from start to end, so reading ahead makes way for it."""
+    return support() / "asking.lock"
+
+
 def retired_file() -> Path:
     """The model's saved read of its instructions, before 1.2.0; setup removes it."""
     return support() / "prepared.safetensors"

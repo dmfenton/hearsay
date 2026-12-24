@@ -18,6 +18,7 @@ from hearsay.catalog import local
 from hearsay.dates import notes
 from hearsay.feed import ME, Chat, Message, participants
 from hearsay.look import Look
+from hearsay.notes import Memory
 from hearsay.rank import Ranker
 
 # limit: tokens for one line of changes and an answer of two sentences.
@@ -164,6 +165,11 @@ def numbered(lines: Sequence[Line]) -> str:
     return "\n".join(shown)
 
 
+# Shown only with notes, so a question without any reads the prompt it always did.
+_REMEMBERED = """Notes from an earlier read of these chats, which may be out of date; when a message
+below says otherwise, the message is right:"""
+
+
 def read_answer(reply: str) -> str:
     """The answer in a reply, or "" when it has none to read."""
     start = reply.find("{")
@@ -184,16 +190,26 @@ def ask(
     *,
     now: datetime,
     ranker: Ranker | None = None,
+    memory: Memory | None = None,
 ) -> Answer:
     """From the chats that fit the question best; when they don't say, from the next best."""
+    ranker = ranker or Ranker(chats)
     look = Look(chats, ranker)
+    wanted = memory.question(question, chats) if memory else question
     system = PROMPT.format(today=f"{local(now):%A %B %-d, %Y}")
     answer, steps = NOT_FOUND, 0
     for show in (look.first, look.second):
-        if not show(question):
+        if not show(wanted):
             continue
-        lines = [Line(chat, i) for chat, rows in look.shown for i in rows]
-        user = f"{numbered(lines)}\n\nQuestion: {question}"
+        shown, remembered = look.shown, ""
+        if memory:
+            recalled = memory.recall(wanted, chats, look.shown, ranker)
+            shown = recalled.shown
+            look.opened |= {chat.id: chat for chat, _ in shown}
+            if recalled.lines:
+                remembered = "\n- ".join([_REMEMBERED, *recalled.lines]) + "\n\n"
+        lines = [Line(chat, i) for chat, rows in shown for i in rows]
+        user = f"{remembered}{numbered(lines)}\n\nQuestion: {question}"
         steps += 1
         reply = model.chat(
             [{"role": "system", "content": system}, {"role": "user", "content": user}],
