@@ -20,7 +20,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 
 from made_up import judge, worlds
@@ -33,6 +32,9 @@ from hearsay.look import Look
 from hearsay.meaning import Index, LiteRtEmbedder
 from hearsay.model import DEFAULT_MODEL
 from hearsay.rank import Ranker
+
+# Seconds of embedding between saves.
+SAVE_EVERY = 30.0
 
 _HEAD = f"You answer a question from the owner's text messages.\n{_SHARED}\n"
 _TODAY = "\nToday is {today}."
@@ -231,29 +233,35 @@ def run(args: argparse.Namespace) -> None:
     if args.cpu:
         import litert_lm  # a Linux machine has no Metal: slower, the same weights
 
-        litert_lm.Backend.GPU = litert_lm.Backend.CPU
-    documents = worlds(args.count, args.seed)
+        litert_lm.Backend.GPU = litert_lm.Backend.CPU  # type: ignore[misc]
+    documents = [d for name in args.sets.split(",") for d in worlds(args.count, args.seed, name)]
+    # Vectors and answers already saved are used again, so a stopped run goes on where it was.
     asked: list[tuple[dict[str, Any], datetime, list[list[Line]]]] = []
     embedder = None if args.words_only else LiteRtEmbedder(paths.compiled())
-    with TemporaryDirectory() as scratch:
-        for number, document in enumerate(documents):
-            now, chats = synthetic(document)
-            index = Index(Path(scratch) / f"{number}.npz")
-            if embedder:
-                index.add(chats, embedder, float("inf"))
-            for case in document["cases"]:
-                question = case["question"]
-                ranker = index.ranker(question, chats, embedder) if embedder else Ranker(chats)
-                asked.append((case, now, _looks(Look(chats, ranker), question)))
+    index = Index(args.save.with_suffix(".npz"))
+    for number, document in enumerate(documents, 1):
+        now, chats = synthetic(document)
+        if embedder:
+            while index.add(chats, embedder, SAVE_EVERY):
+                index.save()
+            index.save()
+            print(f"embedded {number}/{len(documents)}", flush=True)
+        for case in document["cases"]:
+            question = case["question"]
+            ranker = index.ranker(question, chats, embedder) if embedder else Ranker(chats)
+            asked.append((case, now, _looks(Look(chats, ranker), question)))
     if embedder:
         embedder.close()
+    rows = json.loads(args.save.read_text()) if args.save.exists() else []
+    done = {(r["prompt"], json.dumps(r["case"])) for r in rows}
     model = engine.load(args.model)
     lab = Lab(model, verify=args.verify)
-    rows: list[dict[str, Any]] = []
     for number, (case, now, looks) in enumerate(asked, 1):
         shown = "\n".join(line.message.text for lines in looks for line in lines)
         found = all(need in shown for need in case["needs"])
         for prompt in args.prompts.split(","):
+            if (prompt, json.dumps(case)) in done:
+                continue
             steps = lab.steps(prompt, case["question"], looks, now)
             rows.append({"prompt": prompt, "case": case, "found": found, "steps": steps})
         args.save.write_text(json.dumps(rows))
@@ -299,8 +307,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     running = commands.add_parser("run")
-    running.add_argument("--count", type=int, default=120)
+    running.add_argument("--count", type=int, default=60)
     running.add_argument("--seed", type=int, default=40)
+    running.add_argument("--sets", default="work,hard", help="count questions from each")
     running.add_argument("--model", default=DEFAULT_MODEL)
     running.add_argument("--prompts", default=",".join(PROMPTS))
     running.add_argument("--verify", action="store_true", help="ask again whether each is right")
