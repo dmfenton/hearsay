@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import heapq
 import re
 from collections.abc import Sequence
 from datetime import datetime
@@ -35,6 +36,9 @@ PEEKS = 4
 PEEK_MESSAGES = 4
 # A chat this far below the best one is no peek.
 PEEK_FLOOR = 0.3
+# When a question names nobody, the messages that match best are shown whichever chat they are in:
+# this many not shown already, each with one message on either side.
+STRAYS = 8
 # A chat too long to show whole gets this many times its share, since what changes a plan there
 # often doesn't name it and has to be picked out by its sound.
 BUSY_ROOM = 2
@@ -103,6 +107,7 @@ class Look:
         self._show(chosen, topic)
         self._peek([s for s in ranked if s[1] not in chosen], topic, ranked[0][0])
         self._follow(question, topic)
+        self._add_strays(topic)
         return True
 
     def least_useful(self) -> list[tuple[Chat, int]]:
@@ -147,6 +152,28 @@ class Look:
 
     def _seen(self) -> set[str]:
         return {c.id for c, _ in self.shown}
+
+    def _add_strays(self, topic: frozenset[str]) -> None:
+        """The best messages of all that are not shown yet: a chat with one strong match can rank
+        far below chats that touch on the topic often."""
+        if not topic or not STRAYS:
+            return
+        seen = {(c.id, i) for c, rows in self.shown for i in rows}
+        found = [
+            (score, message.at, chat, index)
+            for chat in self._chats
+            for index, (score, message) in enumerate(
+                zip(self._rank.own(chat, topic), chat.messages, strict=True)
+            )
+            if score > 0 and (chat.id, index) not in seen
+        ]
+        rows_of = {c.id: set(rows) for c, rows in self.shown}
+        for _, _, chat, index in heapq.nlargest(STRAYS, found, key=lambda f: f[:2]):
+            if chat.id not in rows_of:
+                self._add_peek(chat, [])
+            around = range(max(0, index - 1), min(len(chat.messages), index + 2))
+            rows_of.setdefault(chat.id, set()).update(around)
+        self.shown = [(c, sorted(rows_of[c.id])) for c, _ in self.shown]
 
     def _told_by_others(self, names: Sequence[str], topic: frozenset[str]) -> None:
         """What someone else wrote about the people asked about: "Petra says dinner is at 5 now"."""

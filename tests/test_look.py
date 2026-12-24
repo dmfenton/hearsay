@@ -220,3 +220,27 @@ def test_looking_again_brings_back_what_a_prompt_left_out(world):
 def test_looking_again_for_what_nobody_said_finds_nothing(world):
     look = Look(world[1])
     assert not look.again("zzz qqq")
+
+
+def _touching(count: int) -> tuple[Chat, ...]:
+    """Chats that touch on boats all the time, and an old message about one that ranks below."""
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    people = ["Ana", "Bram", "Cleo", "Dov", "Esme", "Finn", "Gus", "Hal", "Iris", "Jude"][:count]
+    chats = [
+        Chat(who, "imessage", who, from_rows([[1, who, "The boat again"], [0.9, who, "ok"]], now))
+        for who in people
+    ]
+    old = [[29, "Milo Pike", "Slip 14 is where the boat sits"], [28, "Me", "thanks"]]
+    return (*chats, Chat("milo", "imessage", "Milo Pike", from_rows(old, now)))
+
+
+def test_a_strong_match_is_shown_from_a_chat_that_ranks_low():
+    look = Look(_touching(10))
+    assert look.first("Where is the boat?")
+    assert "Slip 14" in _text(look) and "milo" in {c.id for c in look.peeked}
+
+
+def test_strays_stay_out_when_someone_is_named():
+    look = Look(_touching(4))
+    assert look.first("What did Ana say about the boat?")
+    assert _names(look) == ["Ana"]
