@@ -166,7 +166,7 @@ def test_an_index_of_passages_only_is_filled_in(world, tmp_path):
         np.savez(path, keys=saved["keys"][rows], vectors=saved["vectors"][rows])
     old, again = Index(path), Points()
     assert not any(any(rows) for rows in old.plans(chats).values())
-    old.standouts([[1.0] + [0.0] * (SIZE - 1)], chats)  # passages alone still count
+    old.standouts([1.0] + [0.0] * (SIZE - 1), chats)  # passages alone still count
     assert old.add(chats, again, float("inf")) == 0
     # Only each message by itself is embedded, not its passage again.
     assert again.seen and all(text.startswith("title: none") for text in again.seen)
@@ -174,7 +174,7 @@ def test_an_index_of_passages_only_is_filled_in(world, tmp_path):
 
 def test_what_a_message_says_by_itself_counts_beside_its_passage(world, tmp_path):
     chats = world[1]
-    asked = [[1.0] + [0.0] * (SIZE - 1)]
+    asked = [1.0] + [0.0] * (SIZE - 1)
     index = Index(tmp_path / "meaning.npz")
     index.add(chats, Points("82 Harbor"), float("inf"))
     hits = [
