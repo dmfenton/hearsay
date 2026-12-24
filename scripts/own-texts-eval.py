@@ -86,7 +86,7 @@ def _write(model: ChatModel, chat: Chat, start: int, now: datetime) -> dict[str,
     # From the stretch alone, and what came after it, the answer must be that fact.
     near = Chat(chat.id, chat.service, chat.name, chat.messages[start : start + STRETCH + AFTER])
     shown = numbered([Line(near, i) for i in range(len(near.messages))])
-    system = answer.PROMPT.format(today=f"{now.astimezone():%A %B %-d, %Y}")
+    system = answer.prompt(question, f"{now.astimezone():%A %B %-d, %Y}")
     said = answer.read_answer(_ask(model, system, f"{shown}\n\nQuestion: {question}"))
     if not _same(model, question, fact, said):
         return None
