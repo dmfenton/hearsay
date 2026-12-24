@@ -21,6 +21,9 @@ class Scripted:
         self.seen.append([dict(m) for m in messages])
         return self.replies.pop(0)
 
+    def tokens(self, text: str) -> int:
+        return len(text) // 4
+
 
 @pytest.fixture
 def world() -> tuple[datetime, tuple[Chat, ...]]:

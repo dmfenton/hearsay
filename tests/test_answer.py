@@ -9,6 +9,7 @@ from conftest import Scripted
 from hearsay import answer, evaluate
 from hearsay.answer import NOT_FOUND, Line, not_found, read_answer
 from hearsay.feed import Chat, from_rows
+from hearsay.look import Look
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
 
@@ -94,3 +95,26 @@ def test_only_the_peeked_chat_that_answers_is_named(world):
     assert [c.name for c in result.chats] == ["Milo Pike", "Desmond Rowe"]
     result = answer.ask(Scripted([_reply("Not said, only a new one.")]), chats, question, now=now)
     assert [c.name for c in result.chats] == ["Milo Pike"]
+
+
+def test_a_long_prompt_leaves_out_the_least_useful_messages(world):
+    now, _ = world
+    rows = [
+        [20 - n / 10, "Hana Sato", f"Long day number {n}, " + "so tired " * 15] for n in range(60)
+    ]
+    rows[30] = [17, "Hana Sato", "Tennis on Friday at 4:10?"]
+    chats = [Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))]
+    model, question = Scripted([_reply("At 4:10.")]), "What time is tennis with Hana?"
+    answer.ask(model, chats, question, now=now)
+    system, user = model.seen[0]
+    assert "4:10" in user["content"] and user["content"].endswith(question)
+    assert 800 < model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS
+
+
+def test_a_short_prompt_keeps_every_message(world):
+    now, chats = world
+    look = Look(chats)
+    look.first(LUNCH)
+    before = look.shown
+    answer.prompt(Scripted([]), look, LUNCH, now)
+    assert look.shown == before

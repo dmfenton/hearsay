@@ -23,6 +23,9 @@ from hearsay.rank import Ranker, stems
 # limit: tokens for one line of changes and an answer of two sentences.
 REPLY_TOKENS = 400
 TEXT_CHARS = 200
+# limit: LiteRT-LM reads a prompt 1,024 tokens at a time, and on an M2 each block takes about 2
+# seconds however full it is. This leaves room in the first for the marks around each turn.
+PROMPT_TOKENS = 1_000
 
 _SHARED = """The owner of this Mac asks. "Owner" wrote the lines that start with Owner; "I" and "my"
 in the question mean the owner. Notes in brackets are already worked out, so use them: [next
@@ -46,6 +49,10 @@ Today is {{today}}."""
 
 class ChatModel(Protocol):
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str: ...
+
+    def tokens(self, text: str) -> int:
+        """How many tokens the model reads for this text."""
+        ...
 
 
 type Status = Literal["answered", "not_found", "no_answer"]
@@ -193,6 +200,19 @@ def _sources(look: Look, answer: str) -> tuple[Chat, ...]:
     return (*opened, best)
 
 
+def prompt(model: ChatModel, look: Look, question: str, now: datetime) -> list[dict[str, str]]:
+    """What the model reads. Messages are left out of the look, the least useful first, until it
+    fits one block."""
+    system = PROMPT.format(today=f"{local(now):%A %B %-d, %Y}")
+    order = iter(look.least_useful())
+    while True:
+        lines = [Line(chat, i) for chat, rows in look.shown for i in rows]
+        user = f"{numbered(lines)}\n\nQuestion: {question}"
+        if model.tokens(system + user) <= PROMPT_TOKENS or len(lines) <= 1:
+            return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        look.leave_out(*next(order))
+
+
 def ask(
     model: ChatModel,
     chats: Sequence[Chat],
@@ -203,18 +223,12 @@ def ask(
 ) -> Answer:
     """From the chats that fit the question best; when they don't say, from the next best."""
     look = Look(chats, ranker)
-    system = PROMPT.format(today=f"{local(now):%A %B %-d, %Y}")
     answer, steps = NOT_FOUND, 0
     for show in (look.first, look.second):
         if not show(question):
             continue
-        lines = [Line(chat, i) for chat, rows in look.shown for i in rows]
-        user = f"{numbered(lines)}\n\nQuestion: {question}"
         steps += 1
-        reply = model.chat(
-            [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            REPLY_TOKENS,
-        )
+        reply = model.chat(prompt(model, look, question, now), REPLY_TOKENS)
         answer = read_answer(reply)
         if answer not in ("", NOT_FOUND):
             return Answer("answered", answer, _sources(look, answer), steps)

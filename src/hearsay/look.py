@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import datetime
 from itertools import islice
 
 from hearsay.catalog import named, words
@@ -42,6 +43,8 @@ BUSY_NEWEST = 4
 # The extra room is for messages that match, or sound like a plan, at least this well; 1 lost
 # changed plans in busy chats, and no floor showed a fifth more for nothing.
 BUSY_FLOOR = 0.5
+# When there is too much to read, a reply is worth this share of what it answers.
+REPLY = 0.9
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
@@ -50,6 +53,11 @@ _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
 def _close(ranked: Sequence[tuple[float, Chat]]) -> list[Chat]:
     """The best chat, and the next when it matches nearly as well."""
     return [c for score, c in ranked[:LOOK_CHATS] if score >= CLOSE_SECOND * ranked[0][0]]
+
+
+def _fresh(chat: Chat, index: int, newest: datetime) -> float:
+    days = (newest - chat.messages[index].at).total_seconds() / 86_400
+    return 1 - AGE_DISCOUNT * min(days / 30, 1)
 
 
 class Look:
@@ -65,6 +73,7 @@ class Look:
         self.shown: list[tuple[Chat, list[int]]] = []
         # The question asks for a day or an hour.
         self._asks_when = False
+        self._topic: frozenset[str] = frozenset()
 
     def first(self, question: str) -> bool:
         """Show the chats of the people the question names, else the chats that match its topic
@@ -76,6 +85,7 @@ class Look:
                 names.append(self._full_name(question, word))
         spoken = words(" ".join(names))
         topic = stems(" ".join(w for w in topic_words(question) if w not in spoken))
+        self._topic = topic
         if names:
             found = self._people(names, topic)
             self._told_by_others(names, topic)
@@ -89,6 +99,32 @@ class Look:
         self._peek([s for s in ranked if s[1] not in chosen], topic, ranked[0][0])
         self._follow(question, topic)
         return True
+
+    def least_useful(self) -> list[tuple[Chat, int]]:
+        """What the last look showed, in the order to leave it out when it is too much to read:
+        what matches the question and sounds like a plan least first, the best match last."""
+        own = {c.id: self._rank.own(c, self._topic) for c, _ in self.shown}
+        best = max((max(scores, default=0.0) for scores in own.values()), default=0.0) or 1.0
+        newest = max((c.last_at for c, _ in self.shown), default=None)
+        if newest is None:
+            return []
+        worths: list[tuple[float, datetime, Chat, int]] = []
+        for chat, rows in self.shown:
+            plans = self._rank.plans(chat) or [0.0] * len(chat.messages)
+            worth = [
+                (score / best + plan) * _fresh(chat, index, newest)
+                for index, (score, plan) in enumerate(zip(own[chat.id], plans, strict=True))
+            ]
+            for index in rows:
+                answered = REPLY * worth[index - 1] if index else 0.0
+                value = max(worth[index], answered)
+                worths.append((value, chat.messages[index].at, chat, index))
+        return [(chat, index) for _, _, chat, index in sorted(worths, key=lambda w: w[:2])]
+
+    def leave_out(self, chat: Chat, index: int) -> None:
+        self.shown = [
+            (c, [i for i in rows if c.id != chat.id or i != index]) for c, rows in self.shown
+        ]
 
     def _add_peek(self, chat: Chat, rows: Sequence[int]) -> None:
         self.peeked.append(chat)
@@ -192,7 +228,7 @@ class Look:
 
     def second(self, question: str) -> bool:
         """Show chats not opened yet that match at least half of the question's topic."""
-        topic = stems(" ".join(topic_words(question)))
+        self._topic = topic = stems(" ".join(topic_words(question)))
         rest = [c for c in self._chats if c.id not in self.opened]
         half = self._rank.whole(topic) / 2
         ranked = [(score, c) for score, c in self._rank.best(topic, rest) if score >= half]
@@ -318,8 +354,7 @@ class Look:
         messages, best = chat.messages, max(scores)
 
         def worth(index: int) -> tuple[bool, float]:
-            days = (messages[-1].at - messages[index].at).total_seconds() / 86_400
-            fresh = 1 - AGE_DISCOUNT * min(days / 30, 1)
+            fresh = _fresh(chat, index, messages[-1].at)
             return index == top, (scores[index] / best + plans[index]) * fresh
 
         top = max(range(len(scores)), key=lambda i: (scores[i], i))

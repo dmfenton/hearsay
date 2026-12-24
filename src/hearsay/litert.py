@@ -52,6 +52,9 @@ class LiteRtModel:
     def close(self) -> None:
         self._engine.close()
 
+    def tokens(self, text: str) -> int:
+        return len(self._engine.tokenize(text))
+
     def _thinks(self) -> dict[str, Any]:
         if not self.thinking:
             return {}
