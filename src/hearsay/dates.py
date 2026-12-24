@@ -23,9 +23,12 @@ _ORDINAL = (
     r"the\s+(?P<day>\d{1,2})(?:st|nd|rd|th)\b"
     r"(?=\s*(?:$|[,.?!;)]|(?:at|or|and|is|works|if|for|from|then|instead|won't|could)\b))"
 )
+# After a weekday a number is a date whatever follows: "Monday the 18th now", "Saturday 23rd".
+_WEEKDAY_ORDINAL = rf"(?:{_DAY}),?\s+(?:the\s+)?(?P<weekday_day>\d{{1,2}})(?:st|nd|rd|th)\b"
 # A weekday beside a date is that date, never the coming weekday: "Friday Jan 15".
 _PATTERN = re.compile(
-    rf"\b(?:(?:{_DAY}),?\s+)?(?:{_MONTH}|{_ORDINAL})"
+    rf"\b{_WEEKDAY_ORDINAL}"
+    rf"|\b(?:(?:{_DAY}),?\s+)?(?:{_MONTH}|{_ORDINAL})"
     rf"|\b(?:(?:this|next|on)\s+)?(?:{_DAY})s?\b"
     r"|\b(?:today|tonight|tomorrow|tmrw|yesterday)\b",
     re.IGNORECASE,
@@ -84,8 +87,8 @@ def notes(text: str, sent: date) -> str:
         day: date | None
         if match["month"]:
             day = month_day(match["month"], int(match["month_day"]), sent)
-        elif match["day"]:
-            day = day_of_month(int(match["day"]), sent)
+        elif number := match["weekday_day"] or match["day"]:
+            day = day_of_month(int(number), sent)
         else:
             day = resolve(phrase, sent)
         if day is None:
