@@ -113,3 +113,52 @@ def test_no_peeks_when_someone_is_named():
     look = Look(_five_dinners())
     assert look.first("Where is dinner with Greta?")
     assert _names(look) == ["Greta Voss"] and not look.peeked
+
+
+def _spread_out(*rows: tuple[str, str]) -> tuple[Chat, ...]:
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    return tuple(
+        Chat(
+            f"c{n}",
+            "imessage",
+            who,
+            from_rows([[5, who, "Hi"], [3, who, text], [1, who, "Ok"]], now),
+        )
+        for n, (who, text) in enumerate(rows)
+    )
+
+
+@pytest.mark.parametrize(
+    ("question", "rows", "answer"),
+    [
+        (
+            "What time is tennis with Petra?",
+            [("Petra Lund", "Tennis at 4:10?"), ("Milo Pike", "Petra says tennis is at 5:40 now")],
+            "5:40 now",
+        ),
+        (
+            "When is the electrician coming?",
+            [
+                ("Milo Pike", "We found a new electrician, Desmond"),
+                ("Desmond Rowe", "I can be there at 2:45"),
+            ],
+            "2:45",
+        ),
+        (
+            "When does Hana's sister get in?",
+            [("Hana Sato", "My sister Cleo is in town soon"), ("Cleo Sato", "My train is at 7:30")],
+            "7:30",
+        ),
+        (
+            "What time is Sparky getting to brunch?",
+            [
+                ("Milo Pike", "Everyone at work calls Elin Sparky"),
+                ("Elin Holm", "For brunch, I can be there at 6:45"),
+            ],
+            "6:45",
+        ),
+    ],
+)
+def test_facts_in_two_chats_are_shown_together(question, rows, answer):
+    look = Look(_spread_out(*rows))
+    assert look.first(question) and answer in _text(look)

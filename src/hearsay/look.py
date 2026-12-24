@@ -35,7 +35,7 @@ PEEK_MESSAGES = 4
 # A chat this far below the best one is no peek.
 PEEK_FLOOR = 0.3
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
-_WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d)?\s?[ap]m\b", re.IGNORECASE)
+_WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
 
 
@@ -69,14 +69,100 @@ class Look:
         spoken = words(" ".join(names))
         topic = stems(" ".join(w for w in topic_words(question) if w not in spoken))
         if names:
-            return self._people(names, topic)
+            found = self._people(names, topic)
+            self._told_by_others(names, topic)
+            self._follow(question, topic)
+            return found or bool(self.shown)
         ranked = self._rank.best(topic, self._chats)
         if not ranked:
             return False
         chosen = _close(ranked)
         self._show(chosen, topic)
         self._peek([s for s in ranked if s[1] not in chosen], topic, ranked[0][0])
+        self._follow(question, topic)
         return True
+
+    def _add_peek(self, chat: Chat, rows: Sequence[int]) -> None:
+        self.peeked.append(chat)
+        self.shown.append((chat, list(rows)))
+
+    def _seen(self) -> set[str]:
+        return {c.id for c, _ in self.shown}
+
+    def _told_by_others(self, names: Sequence[str], topic: frozenset[str]) -> None:
+        """What someone else wrote about the people asked about: "Petra says dinner is at 5 now"."""
+        asked = stems(" ".join(names))
+        seen = self._seen()
+        told = [
+            (score, message.at, index, chat)
+            for chat in self._chats
+            if chat.id not in seen and topic
+            for index, (score, message) in enumerate(
+                zip(self._rank.own(chat, topic), chat.messages, strict=True)
+            )
+            if asked & stems(message.text) and score >= self._rank.whole(topic) / 2
+        ]
+        for _, _, index, chat in sorted(told, key=lambda t: t[:2], reverse=True)[:1]:
+            self._add_peek(chat, self._around(chat, index))
+
+    def _follow(self, question: str, topic: frozenset[str]) -> None:
+        """When the best message names someone the question doesn't ("we found an electrician,
+        Desmond"), the answer may be in that person's own chat."""
+        source = self._naming(question) or self._best_shown(topic)
+        if source is None:
+            return
+        chat, index = source
+        if not any(c.id == chat.id and index in rows for c, rows in self.shown):
+            self._add_peek(chat, self._around(chat, index))
+        for name in _CAPITALIZED.findall(chat.messages[index].text):
+            if name in question or not self._names_someone(name):
+                continue
+            theirs = min(named(self._chats, name), key=lambda c: len(participants(c)))
+            if theirs.id not in self._seen():
+                self._add_peek(theirs, self._few(theirs, topic, name))
+            return
+
+    def _few(self, chat: Chat, topic: frozenset[str], who: str) -> Sequence[int]:
+        """The best messages of someone the question doesn't name, or when that is about nothing in
+        their chat, the ones that give days and hours."""
+        scores = self._rank.own(chat, topic)
+        top = max(range(len(scores)), key=lambda i: (scores[i], i))
+        if scores[top] >= self._rank.whole(topic) / 2:
+            return self._around(chat, top)
+        return self._scheduled(chat, who, PEEK_MESSAGES)
+
+    def _naming(self, question: str) -> tuple[Chat, int] | None:
+        """The newest message with a name from the question that is nobody's in the chats, such as
+        a nickname: "everyone calls Elin Sparky"."""
+        others = question.split()[1:]
+        unknown = {
+            word.casefold()
+            for word in _CAPITALIZED.findall(" ".join(others))
+            if word.casefold() not in ASKING and not self._names_someone(word)
+        }
+        if not unknown:
+            return None
+        return max(
+            (
+                (chat, index)
+                for chat in self._chats
+                for index, message in enumerate(chat.messages)
+                if unknown & words(message.text)
+                and any(self._names_someone(w) for w in _CAPITALIZED.findall(message.text))
+            ),
+            key=lambda found: found[0].messages[found[1]].at,
+            default=None,
+        )
+
+    def _best_shown(self, topic: frozenset[str]) -> tuple[Chat, int] | None:
+        scored = [
+            (scores[index], chat, index)
+            for chat, rows in self.shown
+            for scores in [self._rank.own(chat, topic)]
+            for index in rows
+        ]
+        top = max(scored, key=lambda s: (s[0], s[1].messages[s[2]].at), default=None)
+        return (top[1], top[2]) if top and topic and top[0] > 0 else None
 
     def _peek(self, rest: Sequence[tuple[float, Chat]], topic: frozenset[str], top: float) -> None:
         """Add the best messages of the next chats to what is shown."""
@@ -85,10 +171,12 @@ class Look:
                 return
             scores = self._rank.own(chat, topic)
             best = max(range(len(scores)), key=lambda i: (scores[i], i))
-            first = max(0, best - LOOK_BEFORE)
-            rows = list(range(first, min(len(scores), first + PEEK_MESSAGES)))
-            self.peeked.append(chat)
-            self.shown.append((chat, rows))
+            self._add_peek(chat, self._around(chat, best))
+
+    @staticmethod
+    def _around(chat: Chat, index: int) -> range:
+        first = max(0, index - LOOK_BEFORE)
+        return range(first, min(len(chat.messages), first + PEEK_MESSAGES))
 
     def second(self, question: str) -> bool:
         """Show chats not opened yet that match at least half of the question's topic."""
