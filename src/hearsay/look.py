@@ -45,6 +45,8 @@ BUSY_NEWEST = 4
 BUSY_FLOOR = 0.5
 # When there is too much to read, a reply is worth this share of what it answers.
 REPLY = 0.9
+# The messages that match the question best go last, whatever they sound like.
+BEST = 10
 # Looking again: what being in the chat of someone named adds to a message, and the least it must
 # be worth to be shown.
 AGAIN_NAMED = 0.5
@@ -105,13 +107,17 @@ class Look:
 
     def least_useful(self) -> list[tuple[Chat, int]]:
         """What the last look showed, in the order to leave it out when it is too much to read:
-        what matches the question and sounds like a plan least first, the best match last."""
+        what matches the question and sounds like a plan least first, the best matches last."""
         own = {c.id: self._rank.own(c, self._topic) for c, _ in self.shown}
         best = max((max(scores, default=0.0) for scores in own.values()), default=0.0) or 1.0
         newest = max((c.last_at for c, _ in self.shown), default=None)
         if newest is None:
             return []
-        worths: list[tuple[float, datetime, Chat, int]] = []
+        matches = sorted(
+            (own[c.id][i], c.messages[i].at, c.id, i) for c, rows in self.shown for i in rows
+        )
+        last = {(ident, index) for _, _, ident, index in matches[-BEST:]}
+        worths: list[tuple[bool, float, datetime, Chat, int]] = []
         for chat, rows in self.shown:
             plans = self._rank.plans(chat) or [0.0] * len(chat.messages)
             worth = [
@@ -121,8 +127,14 @@ class Look:
             for index in rows:
                 answered = REPLY * worth[index - 1] if index else 0.0
                 value = max(worth[index], answered)
-                worths.append((value, chat.messages[index].at, chat, index))
-        return [(chat, index) for _, _, chat, index in sorted(worths, key=lambda w: w[:2])]
+                kept = (chat.id, index) in last
+                worths.append((kept, value, chat.messages[index].at, chat, index))
+        return [(chat, index) for *_, chat, index in sorted(worths, key=lambda w: w[:3])]
+
+    @property
+    def topic(self) -> frozenset[str]:
+        """The stems of what the last look was about."""
+        return self._topic
 
     def leave_out(self, chat: Chat, index: int) -> None:
         self.shown = [

@@ -7,9 +7,10 @@ import pytest
 from conftest import Scripted
 
 from hearsay import answer, evaluate
-from hearsay.answer import NOT_FOUND, Line, not_found, read_answer
+from hearsay.answer import NOT_FOUND, Line, not_found, part, read_answer
 from hearsay.feed import Chat, from_rows
 from hearsay.look import Look
+from hearsay.rank import stems
 
 LUNCH = "What time is lunch with Grandpa Joe on Sunday?"
 
@@ -118,3 +119,28 @@ def test_a_short_prompt_keeps_every_message(world):
     before = look.shown
     answer.prompt(Scripted([]), look, LUNCH, now)
     assert look.shown == before
+
+
+def test_a_long_message_is_cut_to_the_part_about_the_question():
+    filler = "We were up all night and nobody slept. " * 8
+    text = f"{filler}The plumber comes Friday at 4:10. {filler}"
+    said = part(text, stems("plumber"), 80)
+    assert "The plumber comes Friday at 4:10." in said and len(said) <= 80
+    # With no word in common, a day or a number is the best guess, and then the start.
+    assert "4:10" in part(text, stems("pipes"), 80)
+    assert part(filler, stems("pipes"), 80).startswith("We were up")
+    assert part("Short  one", stems("pipes"), 80) == "Short one"
+    assert part("a" * 500, stems("pipes"), 80) == "a" * 80
+
+
+def test_long_messages_are_shortened_before_any_is_left_out(world):
+    now, _ = world
+    text = "Long day number {}. " + "So very tired of all this rain. " * 6
+    rows = [[20 - n / 10, "Hana Sato", text.format(n)] for n in range(20)]
+    chats = [Chat("c1", "imessage", "Hana Sato", from_rows(rows, now))]
+    look = Look(chats)
+    look.first("How is Hana?")
+    before = look.shown
+    user = answer.prompt(Scripted([]), look, "How is Hana?", now)[1]["content"]
+    assert look.shown == before and user.count("Hana Sato: ") == 20
+    assert user.count("rain. So very") < 20 * 5
