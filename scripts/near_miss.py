@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import random
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from made_up_words import WORK
+from made_up_words import WORK, Bank
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +74,8 @@ _MISSING = re.compile(
     r"\bnot? (been |yet |a |any |specific )*(found|say|says|said|state|give|gave|mention|specif|"
     r"set|agree|known|clear|confirm|repl|answer|book|cancel|name|date|time|reason|one|number|sche|yet)"
     r"|n['\u2019]t (been |yet )*(found|say|state|give|gave|mention|specif|set|know|confirm|repl|"
-    r"answer|book|cancel|name|agree|include|provide|sche)|\bunknown\b|^\W*no\b|still need to",
+    r"answer|book|cancel|name|agree|include|provide|sche)"
+    r"|\b(unknown|unspecified)\b|^\W*no\b|still need to",
     re.IGNORECASE,
 )
 
@@ -86,13 +88,13 @@ def near_judge(case: dict[str, Any], said: str) -> str:
     return "right" if _MISSING.search(said) else "wrong"
 
 
-def _world(seed: int) -> dict[str, Any]:
+def _world(seed: int, nears: Sequence[Near], bank: Bank) -> dict[str, Any]:
     rng = random.Random(seed)
-    people = [f"{f} {rng.choice(WORK.last)}" for f in rng.sample(WORK.first, len(WORK.first))]
-    events = [e[0] for e in rng.sample(WORK.events, len(WORK.events))]
+    people = [f"{f} {rng.choice(bank.last)}" for f in rng.sample(bank.first, len(bank.first))]
+    events = [e[0] for e in rng.sample(bank.events, len(bank.events))]
     now = datetime.fromisoformat("2027-01-04T17:00:00+00:00") + timedelta(days=rng.randrange(330))
     chats, cases = [], []
-    for near in NEAR:
+    for near in nears:
         a, b = people.pop(), people.pop()
         day = now + timedelta(days=rng.randint(2, 6))
         plan = events.pop()
@@ -113,7 +115,7 @@ def _world(seed: int) -> dict[str, Any]:
             rows.append((start - n * 0.02, senders[who], text[0].upper() + text[1:]))
         there = sorted({sender for _, sender, _ in rows})
         for _ in range(rng.choice((4, 10, 25))):
-            chatter = rng.choice(WORK.chatter)
+            chatter = rng.choice(bank.chatter)
             rows.append((rng.uniform(0.1, 28), rng.choice(there), chatter))
         chats.append({"name": a if b not in there else f"{b.split()[1]} crew", "messages": rows})
         asks = [("absent", near.question, near.decoy)]
@@ -136,7 +138,9 @@ def _world(seed: int) -> dict[str, Any]:
     return {"now": now.isoformat(), "chats": chats, "cases": cases}
 
 
-def near_worlds(count: int, seed: int) -> list[dict[str, Any]]:
+def near_worlds(
+    count: int, seed: int, nears: Sequence[Near] = NEAR, bank: Bank = WORK
+) -> list[dict[str, Any]]:
     """At least `count` questions."""
-    each = len(NEAR) + sum(bool(n.control) for n in NEAR)
-    return [_world(seed * 1_000 + n) for n in range(-(-count // each))]
+    each = len(nears) + sum(bool(n.control) for n in nears)
+    return [_world(seed * 1_000 + n, nears, bank) for n in range(-(-count // each))]

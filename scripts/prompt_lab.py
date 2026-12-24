@@ -22,6 +22,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from by_hand import by_hand, by_hand_judge
+from loose import loose_judge, loose_worlds, stray_yes_no
 from made_up import judge, worlds
 from near_miss import near_judge, near_worlds
 
@@ -259,7 +261,20 @@ def _looks(look: Look, question: str) -> list[list[Line]]:
 
 
 def made(name: str, count: int, seed: int) -> list[dict[str, Any]]:
-    return near_worlds(count, seed) if name == "near" else worlds(count, seed, name)
+    """The sets to tune on; the held-back ones stay out of here."""
+    if name == "by-hand":
+        return [by_hand()]
+    if name == "near":
+        return near_worlds(count, seed)
+    return loose_worlds(count, seed) if name == "loose" else worlds(count, seed, name)
+
+
+def outcome_of(case: dict[str, Any], said: str) -> str:
+    if case["verdict"] == "by hand":
+        return by_hand_judge(case, said)
+    if case["verdict"] == "loose":
+        return loose_judge(case, said)
+    return near_judge(case, said) if case.get("near") else judge(case, said)
 
 
 def run(args: argparse.Namespace) -> None:
@@ -308,7 +323,7 @@ def run(args: argparse.Namespace) -> None:
 
 def score(rows: Sequence[dict[str, Any]], show: str = "") -> None:
     """Wrong and unclear answers are the confident mistakes; "not found" is an honest miss."""
-    columns = ("right", "unclear", "wrong", "not found")
+    columns = ("right", "unclear", "wrong", "not found", "stray yes")
     print(f"\n{'prompt':12}{'check':15}{''.join(f'{c:>11}' for c in columns)}{'seconds':>9}")
     for prompt in dict.fromkeys(r["prompt"] for r in rows):
         mine = [r for r in rows if r["prompt"] == prompt]
@@ -319,8 +334,9 @@ def score(rows: Sequence[dict[str, Any]], show: str = "") -> None:
             for row in mine:
                 case, steps = row["case"], row["steps"]
                 said = settled(steps, case["question"], checks)
-                outcome = (near_judge if case.get("near") else judge)(case, said)
+                outcome = outcome_of(case, said)
                 counts[outcome] += 1
+                counts["stray yes"] += stray_yes_no(case["question"], said)
                 seconds += sum(s["reply_seconds"] for s in steps)
                 for name_, check in (("verify", not_backed), ("recheck", not_backed_again)):
                     if check in checks:
@@ -346,7 +362,7 @@ def main() -> None:
     running = commands.add_parser("run")
     running.add_argument("--count", type=int, default=60)
     running.add_argument("--seed", type=int, default=40)
-    running.add_argument("--sets", default="near,work,hard", help="count questions from each")
+    running.add_argument("--sets", default="near,loose,by-hand", help="count questions from each")
     running.add_argument("--model", default=DEFAULT_MODEL)
     running.add_argument("--prompts", default=",".join(PROMPTS))
     running.add_argument("--checks", default="", help="verify, recheck or both: second looks")
