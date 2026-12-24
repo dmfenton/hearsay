@@ -63,15 +63,6 @@ SYSTEM = {"role": "system", "content": "s"}
 QUESTION = {"role": "user", "content": "q"}
 
 
-def test_later_turns_go_to_the_same_conversation(engine):
-    look = '{"tool": "look", "arguments": {}}'
-    engine.replies += [[look], ["done"]]
-    assert engine.model.chat([SYSTEM, QUESTION], 10) == look
-    turns = [SYSTEM, QUESTION, {"role": "assistant", "content": look}]
-    engine.model.chat([*turns, {"role": "user", "content": "result"}], 10)
-    assert [c.sent for c in engine.opened] == [["q", "result"]]
-
-
 def test_thinking_is_off_unless_given_a_budget_of_its_own(engine):
     engine.replies += [["done"], ["done"]]
     engine.model.chat([SYSTEM, QUESTION], 10)
@@ -83,15 +74,13 @@ def test_thinking_is_off_unless_given_a_budget_of_its_own(engine):
     assert thinks.limit == 266
 
 
-def test_rambling_past_a_whole_call_is_stopped(engine):
-    answer = '{"tool": "answer", "arguments": {"answer": "Noon"}}'
-    engine.replies += [[answer[:20], answer[20:], *["more"] * 20], ["again"]]
-    assert engine.model.chat([SYSTEM, QUESTION], 10) == answer
-    assert engine.opened[0].cancelled
-    turns = [SYSTEM, QUESTION, {"role": "assistant", "content": answer}]
-    engine.model.chat([*turns, {"role": "user", "content": "Read first"}], 10)
-    assert engine.opened[0].closed
-    assert engine.opened[1].messages == turns
+def test_a_reply_stops_at_its_whole_json(engine):
+    reply = '{"changes": "", "answer": "Noon"}'
+    engine.replies += [[reply[:20], reply[20:], *["more"] * 20]]
+    assert engine.model.chat([SYSTEM, QUESTION], 10) == reply
+    asked = engine.opened[0]
+    assert asked.cancelled and asked.closed
+    assert (asked.messages, asked.sent) == ([SYSTEM], ["q"])
 
 
 def test_model_ids_name_their_engine_and_file():

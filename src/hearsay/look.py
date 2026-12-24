@@ -1,0 +1,179 @@
+"""Finds the messages a question is about, before the model reads anything."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from itertools import islice
+
+from hearsay.catalog import named, words
+from hearsay.dates import WEEKDAYS
+from hearsay.feed import Chat, participants
+from hearsay.rank import ASKING, Ranker, stems, topic_words
+
+# A look opens at most this many chats, best match first.
+LOOK_CHATS = 2
+# A look shows at most this many messages. The model reads them before every answer, so each
+# message costs time.
+LOOK_MESSAGES = 24
+# When a chat runs past its share of them, always keep this many of the newest, where plans
+# settle; the rest go to the mentions, newest first.
+LOOK_NEWEST = 6
+# Messages before the first mention, for what it answers.
+LOOK_BEFORE = 1
+# A second chat is shown too when it matches at least this well beside the best one.
+CLOSE_SECOND = 0.8
+# Messages after a mention in a long chat, for the reply to it.
+LOOK_AFTER = 2
+# With several people named, at most this many chats and messages (a group and two people).
+PEOPLE_CHATS = 3
+PEOPLE_MESSAGES = 36
+ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
+_WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d)?\s?[ap]m\b", re.IGNORECASE)
+_CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
+
+
+def _close(ranked: Sequence[tuple[float, Chat]]) -> list[Chat]:
+    """The best chat, and the next when it matches nearly as well."""
+    return [c for score, c in ranked[:LOOK_CHATS] if score >= CLOSE_SECOND * ranked[0][0]]
+
+
+class Look:
+    """The messages shown for one question, chosen by code."""
+
+    def __init__(self, chats: Sequence[Chat], ranker: Ranker | None = None) -> None:
+        self._chats = chats
+        self._rank = ranker or Ranker(chats)
+        self.opened: dict[str, Chat] = {}
+        # The chats and message indexes the last look showed.
+        self.shown: list[tuple[Chat, list[int]]] = []
+        # The question asks for a day or an hour.
+        self._asks_when = False
+
+    def first(self, question: str) -> bool:
+        """Show the chats of the people the question names, else the chats that match its topic
+        best. False when neither matches."""
+        self._asks_when = bool(ASKS_WHEN.search(question))
+        names: list[str] = []
+        for word in _CAPITALIZED.findall(question):
+            if self._names_someone(word) and not any(word in n.split() for n in names):
+                names.append(self._full_name(question, word))
+        spoken = words(" ".join(names))
+        topic = stems(" ".join(w for w in topic_words(question) if w not in spoken))
+        if names:
+            return self._people(names, topic)
+        ranked = self._rank.best(topic, self._chats)
+        return bool(ranked) and self._show(_close(ranked), topic)
+
+    def second(self, question: str) -> bool:
+        """Show chats not opened yet that match at least half of the question's topic."""
+        topic = stems(" ".join(topic_words(question)))
+        rest = [c for c in self._chats if c.id not in self.opened]
+        half = self._rank.whole(topic) / 2
+        ranked = [(score, c) for score, c in self._rank.best(topic, rest) if score >= half]
+        return bool(ranked) and self._show(_close(ranked), topic)
+
+    def _people(self, names: Sequence[str], topic: frozenset[str]) -> bool:
+        """Their messages about the topic, with what came right after and the newest ones; without
+        a mention, the newest messages."""
+        who = " ".join(names)
+        theirs = self._chats_of(names)
+        ranked = self._rank.best(topic, theirs)
+        sure = ranked and ranked[0][0] >= self._rank.whole(topic) / 2
+        if len(names) > 1 and not sure:
+            # Several people, and no chat they share is clearly about it: each one's own chat too.
+            own = [self._best_with(name, topic) for name in names]
+            chosen = list({c.id: c for c in [*own, *theirs[:1]] if c is not None}.values())
+            if chosen:
+                return self._show(chosen[:PEOPLE_CHATS], topic, who, limit=PEOPLE_MESSAGES)
+        if ranked:
+            return self._show(_close(ranked), topic, who)
+        if not theirs:
+            return False
+        # Their own chat before a group they are in.
+        closest = min(theirs, key=lambda c: len(participants(c)))
+        return self._show([closest], frozenset(), limit=LOOK_MESSAGES // 2)
+
+    def _chats_of(self, names: Sequence[str]) -> list[Chat]:
+        """The chats these people share, newest first."""
+        each = [named(self._chats, name) for name in names]
+        shared = set.intersection(*({c.id for c in found} for found in each))
+        return [c for c in each[0] if c.id in shared]
+
+    def _best_with(self, name: str, topic: frozenset[str]) -> Chat | None:
+        theirs = named(self._chats, name)
+        ranked = self._rank.best(topic, theirs)
+        if ranked and ranked[0][0] >= self._rank.whole(topic) / 2:
+            return ranked[0][1]
+        return min(theirs, key=lambda c: len(participants(c)), default=None)
+
+    def _names_someone(self, word: str) -> bool:
+        """A whole word of a chat's name or of one of its people ("Is" is not "Chris")."""
+        wanted = word.casefold()
+        if wanted in ASKING:
+            return False
+        return any(
+            wanted in words(label)
+            for chat in self._chats
+            for label in (chat.name, *participants(chat))
+        )
+
+    def _full_name(self, question: str, first: str) -> str:
+        """ "Sam Keller" when the question says so and a chat has that name: two people can share
+        a first name."""
+        found = re.search(rf"\b{re.escape(first)} [A-Z][a-z]+", question)
+        return found[0] if found and named(self._chats, found[0]) else first
+
+    def _show(
+        self,
+        chats: Sequence[Chat],
+        topic: frozenset[str],
+        who: str = "",
+        limit: int = LOOK_MESSAGES,
+    ) -> bool:
+        """Excerpts of these chats, sharing one message limit."""
+        self.opened |= {c.id: c for c in chats}
+        self.shown = [(c, self._excerpt(c, topic, who, limit // len(chats))) for c in chats]
+        return True
+
+    @staticmethod
+    def _tail(chat: Chat, limit: int) -> list[int]:
+        return list(range(max(0, len(chat.messages) - limit), len(chat.messages)))
+
+    def _scheduled(self, chat: Chat, who: str, limit: int) -> list[int]:
+        """For "when" with no real mention of the topic: the messages that give days or hours, first
+        those of the people asked about, then the newest ones."""
+        asked = words(who)
+        dated = [i for i, m in enumerate(chat.messages) if _WHEN.search(m.text)]
+        dated.sort(key=lambda i: (bool(asked & words(chat.messages[i].sender)), i), reverse=True)
+        kept = set(dated[: max(1, limit * 2 // 3)])
+        newest = (i for i in range(len(chat.messages) - 1, -1, -1) if i not in kept)
+        kept |= set(islice(newest, limit - len(kept)))
+        return sorted(kept)
+
+    def _excerpt(self, chat: Chat, topic: frozenset[str], who: str, limit: int) -> list[int]:
+        scores = self._rank.own(chat, topic, who)
+        best = max(scores, default=0.0)
+        end = len(chat.messages)
+        # Without the boost for who wrote it, which would make a word in passing a mention.
+        plain = max(self._rank.own(chat, topic), default=0.0)
+        if self._asks_when and plain < self._rank.whole(topic) / 2:
+            return self._scheduled(chat, who, limit)
+        if best <= 0:
+            return self._tail(chat, limit)
+        # A word or two in passing is no mention when another message says much more.
+        mentions = [i for i, score in enumerate(scores) if score >= best / 2]
+        first = max(0, mentions[0] - LOOK_BEFORE)
+        if end - first <= limit:
+            return list(range(first, end))
+        kept = set(range(end - LOOK_NEWEST, end))
+        # The best mention, the first, then the newest: a plan's start and where it went.
+        top = max(mentions, key=lambda i: (scores[i], i))
+        for index in (top, mentions[0], *reversed(mentions)):
+            around = range(max(0, index - LOOK_BEFORE), min(end, index + LOOK_AFTER + 1))
+            if len(kept | set(around)) <= limit:
+                kept |= set(around)
+        rest = (i for i in range(end - 1, -1, -1) if i not in kept)
+        while len(kept) < limit:
+            kept.add(next(rest))
+        return sorted(kept)

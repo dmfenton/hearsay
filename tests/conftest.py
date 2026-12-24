@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -33,7 +32,3 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("HEARSAY_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("TZ", "America/New_York")
     return tmp_path / "home"
-
-
-def answer(text: str, ledger: str = "-") -> str:
-    return json.dumps({"tool": "answer", "arguments": {"ledger": ledger, "answer": text}})

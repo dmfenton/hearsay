@@ -17,14 +17,16 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from hearsay import agent, answer, dates, engine
+from hearsay import answer, dates, engine, paths
 from hearsay.feed import Chat, from_rows
+from hearsay.meaning import Index, LiteRtEmbedder, MeaningRanker
+from hearsay.rank import Ranker
 
 
 class Traced:
     """Prints each model reply (shortened) to stderr, to see how an answer went."""
 
-    def __init__(self, model: agent.ChatModel) -> None:
+    def __init__(self, model: answer.ChatModel) -> None:
         self._model = model
 
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str:
@@ -101,33 +103,57 @@ def passed(case: Mapping[str, Any], said: str, now: datetime) -> bool:
     )
 
 
-def run(model: agent.ChatModel, document: Mapping[str, Any], *, dig: bool = True) -> int:
+def rankers(
+    embedder: LiteRtEmbedder, name: str, scratch: Path
+) -> tuple[list[MeaningRanker], float]:
+    """One set's search by meaning, a ranker per question, and the seconds it took to embed."""
+    document = cases(name)
+    _, chats = synthetic(document)
+    started = time.monotonic()
+    index = Index(scratch / f"{name}.npz")
+    index.add(chats, embedder, float("inf"))
+    seconds = time.monotonic() - started
+    return [index.ranker(c["question"], chats, embedder) for c in document["cases"]], seconds
+
+
+def run(
+    model: answer.ChatModel, document: Mapping[str, Any], ranked: Sequence[Ranker | None]
+) -> int:
     now, chats = synthetic(document)
     score = 0
-    for case in document["cases"]:
+    for case, ranker in zip(document["cases"], ranked, strict=True):
         started = time.monotonic()
-        result = answer.ask(model, chats, case["question"], now=now, dig=dig)
+        result = answer.ask(model, chats, case["question"], now=now, ranker=ranker)
         ok = passed(case, result.answer, now)
         score += ok
         seconds = time.monotonic() - started
         mark = "\033[32m✓\033[0m" if ok else "\033[31m✗\033[0m"
-        print(f"{mark} {seconds:5.1f}s {result.steps:2} calls  {case['question']}")
-        print(f"          {result.answer}")
+        print(f"{mark} {seconds:5.1f}s  {case['question']}\n          {result.answer}")
     print(f"\nscore: {score}/{len(document['cases'])}")
     return score
 
 
-def main(model_id: str, *, trace: bool = False) -> int:
-    with tempfile.TemporaryDirectory() as scratch:
-        # The same saved read of the instructions a real question starts from.
-        started = time.monotonic()
-        loaded = engine.load(model_id, Path(scratch) / "prepared.safetensors", agent.PREFIX)
-        print(f"loaded in {time.monotonic() - started:.1f}s")
-        model: agent.ChatModel = Traced(loaded) if trace else loaded
-        failed = 0
-        for name in SETS:
-            document = cases(name)
-            print(f"\n{name}")
-            failed += len(document["cases"]) - run(model, document)
-        loaded.close()
-    return 1 if failed else 0
+def main(model_id: str, *, trace: bool = False, words_only: bool = False) -> int:
+    found: dict[str, Sequence[Ranker | None]] = {
+        name: [None] * len(cases(name)["cases"]) for name in SETS
+    }
+    if not words_only:
+        # The search model is closed before the answering model loads, as for a real question.
+        embedder = LiteRtEmbedder(paths.compiled())
+        with tempfile.TemporaryDirectory() as scratch:
+            for name in SETS:
+                found[name], seconds = rankers(embedder, name, Path(scratch))
+                print(f"{name} embedded in {seconds:.1f}s")
+        embedder.close()
+    started = time.monotonic()
+    loaded = engine.load(model_id)
+    print(f"model loaded in {time.monotonic() - started:.1f}s")
+    model: answer.ChatModel = Traced(loaded) if trace else loaded
+    score = 0
+    for name, ranked in found.items():
+        print(f"\n{name}")
+        score += run(model, cases(name), ranked)
+    loaded.close()
+    count = sum(len(ranked) for ranked in found.values())
+    print(f"\ntotal: {score}/{count}")
+    return 0 if score == count else 1

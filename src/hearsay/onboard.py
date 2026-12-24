@@ -71,12 +71,11 @@ def choose_model(requested: str | None) -> str:
         chosen = pick.id
         _say("→", f"{pick.label}, {pick.gigabytes:.0f} GB, picked for this Mac's memory", DIM)
     service.save_model(chosen, by_hand=by_hand)
-    if model.downloaded(chosen):
-        _say("✓", f"{chosen} is downloaded")
-        return chosen
-    _say("↓", "Downloading the weights once. This is the only download; nothing is uploaded.", DIM)
-    model.download(chosen)
-    _say("✓", f"{chosen} is downloaded")
+    for wanted in (chosen, model.MEANING_MODEL):
+        if not model.downloaded(wanted):
+            _say("↓", "Downloading weights once. Nothing is uploaded.", DIM)
+            model.download(wanted)
+        _say("✓", f"{wanted} is downloaded")
     return chosen
 
 
@@ -90,6 +89,7 @@ def install_agents() -> None:
     _say("✓", "Texts reader: runs only when a question needs fresh texts")
     # Before 1.0.1 a read-ahead agent ran every 15 minutes; nothing runs in the background now.
     remove_agent(paths.PREPARE_LABEL)
+    paths.retired_file().unlink(missing_ok=True)
 
 
 def _sources() -> dict[str, str]:
@@ -188,13 +188,18 @@ def connect_clients() -> None:
 
 
 def read_ahead() -> None:
-    _step("6. Get the model ready")
-    _say("…", "The slow first start, once: later ones reuse its work…", DIM)
-    status = service.prepare().get("status")
-    if status in ("prepared", "unchanged"):
+    _step("6. Get ready to search")
+    _say("…", "Indexing your last 30 days of texts on this Mac, once. It can take minutes…", DIM)
+
+    def progress(left: int) -> None:
+        if left:
+            _say("…", f"{left} messages to go", DIM)
+
+    status = service.prepare(progress)
+    if status == "prepared":
         _say("✓", "Ready. Between questions Hearsay holds no model in memory.")
     else:
-        _say("–", f"Not saved ({status}). The first question will do it.", YELLOW)
+        _say("–", f"Not finished ({status}). Questions will go on with it.", YELLOW)
 
 
 def setup(requested_model: str | None = None) -> int:
@@ -227,8 +232,8 @@ def doctor() -> int:
     for name, state in sorted(texts.sources.items()):
         _say("✓" if state == "ok" else "–", f"{name}: {state}")
     _say("✓" if texts.state == "fresh" else "–", f"{len(texts.chats)} chats, feed {texts.state}")
-    saved = paths.compiled() if model.is_litert(chosen) else paths.prepared_file()
-    _say("✓" if saved.exists() else "–", f"Model ready: {'yes' if saved.exists() else 'not yet'}")
+    indexed = model.downloaded(model.MEANING_MODEL) and paths.index_file().exists()
+    _say("✓" if indexed else "–", f"Search by meaning: {'on' if indexed else 'run hearsay setup'}")
     url = remote.url()
     _say("✓" if url else "–", f"Remote: {'on (hearsay remote url)' if url else 'off'}")
     return 0
