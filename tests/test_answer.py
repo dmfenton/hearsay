@@ -42,18 +42,6 @@ def test_not_found_tries_the_next_best_chats_once(world):
     assert model.seen[0] != model.seen[1]
 
 
-def test_what_the_first_chats_leave_open_is_looked_for_in_the_next(world):
-    now, chats = world
-    question = "Are swim lessons on this Wednesday?"
-    twin = replace(next(c for c in chats if c.name == "Dolphins swim team"), id="twin", name="Pool")
-    chats = [*chats, twin, replace(twin, id="third")]
-    leaves = "There are lessons, but the texts don\u2019t say which day."
-    for second, said in (("Yes, at 4.", "Yes, at 4."), (NOT_FOUND, leaves), ("", leaves)):
-        model = Scripted([_reply(leaves), _reply(second)])
-        result = answer.ask(model, chats, question, now=now)
-        assert (result.status, result.answer, result.steps) == ("answered", said, 2)
-
-
 def test_nothing_that_matches_needs_no_model(world):
     now, chats = world
     result = answer.ask(Scripted([]), chats, "zzz?", now=now)
