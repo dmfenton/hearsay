@@ -122,6 +122,43 @@ def test_a_short_prompt_keeps_every_message(world):
     assert look.shown == before
 
 
+def _last_line(*rows):
+    now, _ = evaluate.synthetic(evaluate.cases())
+    timed = [(1 - n / 100, who, text) for n, (who, text) in enumerate(rows)]
+    messages = from_rows(timed, now)
+    chat = Chat(id="c", service="imessage", name="Greta Voss", messages=messages)
+    return Line(chat, len(messages) - 1).text
+
+
+def test_code_says_what_a_correction_or_a_thumbs_up_means():
+    greta = "Greta Voss"
+    typo = _last_line((greta, "Book club starts 1:10"), ("Me", "ok"), (greta, "*2:40"))
+    assert typo.endswith("[a typo put right: 2:40, not 1:10]")
+    assert "[a typo put right: Friday" in _last_line(
+        (greta, "See you Thursday"), (greta, "Friday*")
+    )
+    assert "put right" not in _last_line((greta, "*sigh* long day at 5"))
+    asked = "Could you pick me up at 6:10?"
+    assert "[Greta Voss says yes to that]" in _last_line(("Me", asked), (greta, f"Liked “{asked}”"))
+    assert "says no" in _last_line(("Me", asked), (greta, f"Disliked “{asked}”"))
+    for only_a_like in ("Can you believe it?", "We won 4 to 2"):
+        assert "says yes" not in _last_line(("Me", only_a_like), (greta, f"Liked “{only_a_like}”"))
+
+
+def test_an_open_question_is_not_answered_with_a_yes():
+    fix = answer.without_stray_yes
+    assert fix("Where is dinner?", "Yes, dinner is at 82 Harbor.") == "Dinner is at 82 Harbor."
+    assert fix("When is it?", "No. it was called off.") == "It was called off."
+    for question, said in (
+        ("Is dinner on?", "Yes, at 6."),
+        ("So are we on?", "Yes, at 6."),
+        ("Who has it?", "No one has offered."),
+        ("What did Hana say?", "Yes."),
+        ("What time?", NOT_FOUND),
+    ):
+        assert fix(question, said) == said
+
+
 def test_a_long_message_is_cut_to_the_part_about_the_question():
     filler = "We were up all night and nobody slept. " * 8
     text = f"{filler}The plumber comes Friday at 4:10. {filler}"

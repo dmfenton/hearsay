@@ -109,6 +109,17 @@ _SAME_DAY = re.compile(r"\bsame day\b", re.IGNORECASE)
 _EVERY = re.compile(r" \[[^\]=]*days = [^\]]*\]", re.IGNORECASE)
 # A day some message names, other than the day it was sent.
 _NOTED = re.compile(r"\[(?!today|tonight|Today|Tonight)[^\]=]*= ([A-Z][a-z]{2} [A-Z][a-z]{2} \d+)")
+# "*2:40", or "2:40*": people put a typo right that way.
+_PUTS_RIGHT = re.compile(r"^(?:\*\s?([^\s*][^*]{0,40})|([^\s*][^*]{0,40})\*)$")
+_CLOCK = re.compile(r"\b\d{1,2}(?::\d\d)?\s?(?:[ap]m)?\b", re.IGNORECASE)
+# How Messages writes a thumbs up or down: Liked “Can you pick me up?”
+_REACTION = re.compile(r"^(Liked|Loved|Disliked) [\u201c\"](.+)[\u201d\"]$", re.DOTALL)
+# A like on a request is a yes; on "Can you believe it?" it is only a like.
+_REQUEST = re.compile(
+    r"\b(can|could|will|would) (you|we|i)\b(?! believe)|\b(want to|wanna|shall we|ok if|up for|"
+    r"does .+ work|should (we|i))\b",
+    re.IGNORECASE,
+)
 _FIRST = re.compile(r"\b(i|i'm|i'll|i've|i'd|my|mine|me|we|our|ours|us)\b", re.IGNORECASE)
 _SECOND = re.compile(r"\b(you|your|yours|you're|you'll)\b", re.IGNORECASE)
 # "the same day" refers back at most this many messages.
@@ -163,7 +174,23 @@ class Line:
     def text(self) -> str:
         """The message with its days and people worked out, without when it was sent."""
         said = part(self.message.text, self.topic, self.chars)
-        return said + _days(self.message) + self._same_day() + self._who()
+        return said + _days(self.message) + self._same_day() + self._short() + self._who()
+
+    def _short(self) -> str:
+        """What a correction or a thumbs up says, which means nothing by itself."""
+        text = self.message.text.strip()
+        if reaction := _REACTION.match(text):
+            if not (_REQUEST.search(reaction[2]) and "?" in reaction[2]):
+                return ""
+            return f" [{self.sender} says {'no' if reaction[1] == 'Disliked' else 'yes'} to that]"
+        if not (right := _PUTS_RIGHT.match(text)):
+            return ""
+        earlier = self.chat.messages[: self.index]
+        typed = next((m.text for m in reversed(earlier) if m.sender == self.message.sender), "")
+        new, old = _CLOCK.findall(text), _CLOCK.findall(typed)
+        if len(new) == 1 and len(old) == 1:
+            return f" [a typo put right: {new[0].strip()}, not {old[0].strip()}]"
+        return f" [a typo put right: {(right[1] or right[2]).strip()}]" if typed else ""
 
     def _same_day(self) -> str:
         """ "the same day" is the last day the chat named."""
@@ -202,6 +229,20 @@ def numbered(lines: Sequence[Line]) -> str:
             shown.append(now)
         shown.append(f"{n}. {line.sender}: {line.text}")
     return "\n".join(shown)
+
+
+# "What", "when" and so on ask for more than yes or no.
+_OPEN = re.compile(r"^\W*(what|when|where|which|who|whom|whose|why|how)\b", re.IGNORECASE)
+_YES_OR_NO = re.compile(r"^(yes|no)[,.!]\s+(?=\S)", re.IGNORECASE)
+
+
+def without_stray_yes(question: str, answer: str) -> str:
+    """Told how to start a yes or no answer, a small model starts others that way too: "Where is
+    dinner?" "Yes, dinner is at 82 Harbor"."""
+    if not _OPEN.match(question):
+        return answer
+    rest = _YES_OR_NO.sub("", answer, count=1)
+    return rest[:1].upper() + rest[1:]
 
 
 def read_answer(reply: str) -> str:
@@ -285,7 +326,7 @@ def ask(
             continue
         steps += 1
         reply = model.chat(prompt(model, look, question, now), REPLY_TOKENS)
-        answer = read_answer(reply)
+        answer = without_stray_yes(question, read_answer(reply))
         if answer not in ("", NOT_FOUND):
             return Answer("answered", answer, _sources(look, answer), steps)
     opened = tuple(look.opened.values())
