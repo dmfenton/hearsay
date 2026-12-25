@@ -153,8 +153,8 @@ on your own domain pointing at `http://127.0.0.1:8765`. The same works for ngrok
 
 | Your Mac | Model | Download | Memory while answering | Bundled eval | Per eval case |
 | --- | --- | --- | --- | --- | --- |
-| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | about 4 GB | 60/63 | 3–6 s |
-| 8 GB | Gemma 4 E2B, on LiteRT-LM | 2.5 GB | about 3 GB | 57/63 | 1–4 s |
+| 16 GB or more | Gemma 4 E4B, on Google's [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | 3.5 GB | 4–5 GB | 59/63 | 3–6 s |
+| 8 GB | Gemma 4 E2B, on LiteRT-LM | 2.5 GB | about 3 GB | 58/63 | 1–4 s |
 
 <sub>Measured on a 24 GB M2. Every Mac also gets EmbeddingGemma 2 (165 MB) for search by meaning.
 LiteRT-LM keeps about 2 GB of compiled files on disk, so only its first start is slow.</sub>
