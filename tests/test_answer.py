@@ -183,7 +183,7 @@ def test_long_messages_are_shortened_before_any_is_left_out(world, monkeypatch):
     assert len(before[0][1]) == 20
     model = Scripted([])
     system, user = answer.prompt(model, look, question, now)
-    lines = [line for line in user["content"].splitlines() if line.startswith("Hana Sato: ")]
+    lines = [line for line in user["content"].splitlines() if ". Hana Sato: " in line]
     assert look.shown == before and len(lines) == 20
     assert min(map(len, lines)) < 100 < max(map(len, lines))
     assert model.tokens(system["content"] + user["content"]) <= answer.PROMPT_TOKENS

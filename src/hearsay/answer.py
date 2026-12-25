@@ -214,11 +214,12 @@ class Line:
 
     @property
     def sent(self) -> str:
-        return f"{local(self.message.at):%a %b %-d}"
+        return f"{local(self.message.at):%A %b %-d}"
 
 
 def numbered(lines: Sequence[Line]) -> str:
-    """The messages under a heading per chat and day."""
+    """The messages under a heading per chat and day. Gemma misread more near misses without the
+    numbers and with each chat named only once."""
     shown: list[str] = []
     heading = ""
     for n, line in enumerate(lines, 1):
@@ -242,21 +243,6 @@ def without_stray_yes(question: str, answer: str) -> str:
         return answer
     rest = _YES_OR_NO.sub("", answer, count=1)
     return rest[:1].upper() + rest[1:]
-
-
-def listed(lines: Sequence[Line]) -> str:
-    """The messages under their chat and day, in as few words as that takes."""
-    shown: list[str] = []
-    chat = day = ""
-    for line in lines:
-        if line.chat.id != chat:
-            chat, day = line.chat.id, ""
-            shown.append(f"Chat {line.chat.name}")
-        if line.sent != day:
-            day = line.sent
-            shown.append(f"Sent {day}:")
-        shown.append(f"{line.sender}: {line.text}")
-    return "\n".join(shown)
 
 
 def read_answer(reply: str) -> str:
@@ -313,7 +299,7 @@ def prompt(model: ChatModel, look: Look, question: str, now: datetime) -> list[d
         lines = [
             Line(chat, i, chars[chat.id, i], look.topic) for chat, rows in look.shown for i in rows
         ]
-        user = f"{listed(lines)}\n\nQuestion: {question}"
+        user = f"{numbered(lines)}\n\nQuestion: {question}"
         over = model.tokens(system + user) - PROMPT_TOKENS
         if over <= 0 or not steps:
             return [{"role": "system", "content": system}, {"role": "user", "content": user}]

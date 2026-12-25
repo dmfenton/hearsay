@@ -143,6 +143,28 @@ def test_a_change_that_does_not_name_the_plan_is_found_in_a_busy_chat():
         assert "4:10" in text
 
 
+@pytest.mark.parametrize(
+    ("asked", "shown"),
+    [
+        ("Pottery on Friday? Same place", [0, 1, 7, 8, 9, 10, 11]),
+        ("Pottery on Friday?", [9, 10, 11]),
+    ],
+)
+def test_a_chat_is_read_further_back_only_when_a_message_refers_back(asked, shown):
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    rows = [
+        [8, "Hana Sato", "The recital is at Quarry Lake"],
+        *[[7 - n / 2, "Me", f"Long day number {n}"] for n in range(9)],
+        [2, "Hana Sato", asked],
+        [1, "Me", "Yes please"],
+    ]
+    chats = (Chat("c1", "imessage", "Hana Sato", from_rows(rows, now)),)
+    sounds = [float("recital" in m.text) for m in chats[0].messages]
+    look = Look(chats, MeaningRanker(chats, {"c1": [0.0] * len(sounds)}, {"c1": sounds}))
+    assert look.first("Where are Hana and I doing pottery?")
+    assert look.shown[0][1] == shown
+
+
 def test_how_much_a_message_sounds_like_a_plan_is_kept(world, tmp_path):
     _, chats = world
     path = tmp_path / "meaning.npz"
