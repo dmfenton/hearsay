@@ -1,9 +1,10 @@
 """Search by meaning: "tooth fixed" finds "appointment for a crown".
 
-Each message is embedded with its neighbours, since "works for me" says nothing alone. How much a
-message stands out for a question is added to its score by words (`rank.py`), so names, codes and
-rare words still count in full. The vectors are kept in one owner-only file, for the messages of
-the last 30 days, so each message is embedded once.
+Each message is embedded with its neighbours, since "works for me" says nothing alone, and by
+itself, since neighbours about something else hide what it says. How much a message stands out for
+a question is added to its score by words (`rank.py`), so names, codes and rare words still count
+in full. The vectors are kept in one owner-only file, for the messages of the last 30 days, so
+each message is embedded once.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import importlib
 import os
 import time
 from collections.abc import Mapping, Sequence
+from functools import cache
+from importlib import resources
 from pathlib import Path
 from typing import Any, Protocol
 from zipfile import BadZipFile
@@ -21,7 +24,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hearsay.answer import TEXT_CHARS
-from hearsay.feed import Chat
+from hearsay.feed import Chat, Message
 from hearsay.model import MEANING_MODEL, ModelUnavailable, weights_file
 from hearsay.rank import AGE_DISCOUNT, Ranker
 
@@ -89,12 +92,42 @@ def passages(chat: Chat) -> list[str]:
     ]
 
 
+def alone(message: Message) -> str:
+    """What is embedded for a message by itself."""
+    return PASSAGE.format("none", " ".join(message.text.split())[:TEXT_CHARS])
+
+
+@cache
+def _plan_weights() -> NDArray[np.float32]:
+    with resources.files("hearsay").joinpath("plans.npy").open("rb") as file:
+        weights: NDArray[np.float32] = np.load(file, allow_pickle=False)
+    return weights
+
+
+def plan_chance(vector: Sequence[float] | Vectors) -> float:
+    """0 to 1: how much a message sounds like it settles or changes a plan ("can we make it an
+    hour later"), not small talk. The weights come from scripts/train-plans.py."""
+    weights = _plan_weights()
+    return float(
+        1 / (1 + np.exp(-(np.asarray(vector, dtype=np.float32) @ weights[:-1] + weights[-1])))
+    )
+
+
+def _deviations(similarities: NDArray[np.float64]) -> NDArray[np.float64]:
+    """How many standard deviations each is above the usual; NaN stays NaN."""
+    known = similarities[~np.isnan(similarities)]
+    if not known.size:
+        return similarities
+    return (similarities - known.mean()) / (float(known.std()) or 1.0)
+
+
 def _key(passage: str) -> bytes:
     return hashlib.sha256(f"{MEANING_MODEL} {SIZE}\n{passage}".encode()).digest()
 
 
 class Index:
-    """The vector of every message, on disk between questions."""
+    """Two vectors for every message, with its neighbours and by itself, on disk between
+    questions."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -119,7 +152,8 @@ class Index:
         rows = [
             (m.at, text)
             for chat in chats
-            for m, text in zip(chat.messages, passages(chat), strict=True)
+            for m, passage in zip(chat.messages, passages(chat), strict=True)
+            for text in (passage, alone(m))
         ]
         rows.sort(key=lambda row: row[0], reverse=True)
         missing = {key: text for _, text in rows if (key := _key(text)) not in self._rows}
@@ -137,6 +171,7 @@ class Index:
     def keep_only(self, chats: Sequence[Chat]) -> None:
         """Forget every message that is not in these chats."""
         current = {_key(text) for chat in chats for text in passages(chat)}
+        current |= {_key(alone(m)) for chat in chats for m in chat.messages}
         self._rows = {key: row for key, row in self._rows.items() if key in current}
 
     def save(self) -> None:
@@ -157,40 +192,55 @@ class Index:
         """0 to 1 for each message of each chat: how far its similarity to the question stands
         out from the rest. 0 for one with no vector yet."""
         asked = np.asarray(query, dtype=np.float32)
-        raw = {
-            chat.id: [
-                float(row @ asked) if (row := self._rows.get(_key(text))) is not None else None
-                for text in passages(chat)
+
+        def deviations(texts: Sequence[str]) -> NDArray[np.float64]:
+            rows = [self._rows.get(_key(text)) for text in texts]
+            return _deviations(np.array([np.nan if r is None else float(r @ asked) for r in rows]))
+
+        both = np.stack(
+            [
+                deviations([text for chat in chats for text in passages(chat)]),
+                deviations([alone(m) for chat in chats for m in chat.messages]),
             ]
-            for chat in chats
-        }
-        known = [s for rows in raw.values() for s in rows if s is not None]
-        mean = float(np.mean(known)) if known else 0.0
-        spread = (float(np.std(known)) if known else 0.0) or 1.0
-
-        def share(similarity: float | None) -> float:
-            if similarity is None:
-                return 0.0
-            return min(1.0, max(0.0, ((similarity - mean) / spread - START) / (FULL - START)))
-
-        return {ident: [share(s) for s in rows] for ident, rows in raw.items()}
+        )
+        # The average of the two, or the one there is; 0 for neither.
+        average = np.nansum(both, axis=0) / np.maximum((~np.isnan(both)).sum(axis=0), 1)
+        rest = iter(np.clip((average - START) / (FULL - START), 0.0, 1.0).tolist())
+        return {chat.id: [next(rest) for _ in chat.messages] for chat in chats}
 
     def ranker(self, question: str, chats: Sequence[Chat], embedder: Embedder) -> Ranker:
         query = embedder.embed(QUERY.format(question))
         if query is None:
             return Ranker(chats)
-        return MeaningRanker(chats, self.standouts(query, chats))
+        return MeaningRanker(chats, self.standouts(query, chats), self.plans(chats))
+
+    def plans(self, chats: Sequence[Chat]) -> dict[str, list[float]]:
+        """How much each message sounds like a plan; 0 for one not embedded yet."""
+
+        def chance(message: Message) -> float:
+            row = self._rows.get(_key(alone(message)))
+            return 0.0 if row is None else plan_chance(row)
+
+        return {chat.id: [chance(m) for m in chat.messages] for chat in chats}
 
 
 class MeaningRanker(Ranker):
     """Scores by words as before (1 is every topic word), plus what stands out by meaning."""
 
     def __init__(
-        self, chats: Sequence[Chat], meaning: Mapping[str, Sequence[float]], weight: float = WEIGHT
+        self,
+        chats: Sequence[Chat],
+        meaning: Mapping[str, Sequence[float]],
+        plans: Mapping[str, Sequence[float]] | None = None,
+        weight: float = WEIGHT,
     ) -> None:
         super().__init__(chats)
         self._meaning = meaning
+        self._plans = plans or {}
         self._share = weight
+
+    def plans(self, chat: Chat) -> Sequence[float]:
+        return self._plans.get(chat.id, ())
 
     def whole(self, topic: frozenset[str]) -> float:
         return 1.0

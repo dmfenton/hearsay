@@ -131,10 +131,17 @@ def write_questions(
     return made
 
 
-def _place(look: Look, case: dict[str, Any]) -> str:
-    """Whether the message is in the first excerpt, in the second, or missed."""
+def _place(
+    look: Look, case: dict[str, Any], model: ChatModel | None = None, now: datetime | None = None
+) -> str:
+    """Whether the message is in the first excerpt, in the second, or missed. With the model, only
+    what fits its prompt counts."""
     for title, show in (("first", look.first), ("second", look.second)):
-        if show(case["question"]) and any(
+        if not show(case["question"]):
+            continue
+        if model and now:
+            answer.prompt(model, look, case["question"], now)
+        if any(
             c.id == case["chat"] and c.messages[i].at.isoformat() == case["at"]
             for c, rows in look.shown
             for i in rows
@@ -183,7 +190,7 @@ def run(count: int, model_id: str, again: bool) -> None:
         outcomes: Counter[tuple[str, str]] = Counter()
         seconds: list[float] = []
         for case, ranker in zip(cases, meaning, strict=True):
-            place = _place(Look(texts.chats, ranker), case)
+            place = _place(Look(texts.chats, ranker), case, model, now)
             started = time.monotonic()
             said = answer.ask(model, texts.chats, case["question"], now=now, ranker=ranker).answer
             seconds.append(time.monotonic() - started)

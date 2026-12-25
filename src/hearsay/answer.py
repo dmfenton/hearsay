@@ -15,14 +15,23 @@ from datetime import datetime
 from typing import Literal, Protocol
 
 from hearsay.catalog import local
-from hearsay.dates import notes
+from hearsay.dates import WEEKDAYS, notes
 from hearsay.feed import ME, Chat, Message, participants
-from hearsay.look import Look
-from hearsay.rank import Ranker
+from hearsay.look import BEST, Look
+from hearsay.rank import Ranker, stems
 
 # limit: tokens for one line of changes and an answer of two sentences.
 REPLY_TOKENS = 400
 TEXT_CHARS = 200
+# Characters of a long message among the best matches, and of any other when room is short.
+BEST_CHARS = 400
+SHORT_CHARS = 80
+# limit: LiteRT-LM reads a prompt 1,024 tokens at a time, and on an M2 each block takes about 2 to
+# 4 seconds however full it is. This leaves room in the second for the marks around each turn. On
+# real texts one block answered 98 of 150 questions right and two 108.
+PROMPT_TOKENS = 2_000
+# More than most messages take, so that no more are left out than needed.
+LINE_TOKENS = 60
 
 _SHARED = """The owner of this Mac asks. "Owner" wrote the lines that start with Owner; "I" and "my"
 in the question mean the owner. Notes in brackets are already worked out, so use them: [next
@@ -46,6 +55,10 @@ Today is {{today}}."""
 
 class ChatModel(Protocol):
     def chat(self, messages: Sequence[dict[str, str]], max_tokens: int) -> str: ...
+
+    def tokens(self, text: str) -> int:
+        """How many tokens the model reads for this text."""
+        ...
 
 
 type Status = Literal["answered", "not_found", "no_answer"]
@@ -107,10 +120,36 @@ def _days(message: Message) -> str:
     return _EVERY.sub("", notes(message.text, local(message.at).date()))
 
 
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_FIGURE = re.compile(rf"\d|\b({'|'.join(WEEKDAYS)})", re.IGNORECASE)
+
+
+def part(text: str, topic: frozenset[str], chars: int) -> str:
+    """Of a long message, the sentences in a row that say most about the topic; of equal ones, those
+    with a day or a number, then the first."""
+    flat = " ".join(text.split())
+    if len(flat) <= chars:
+        return flat
+    sentences = _SENTENCE.split(flat)
+
+    def run(first: int) -> str:
+        taken = sentences[first]
+        for sentence in sentences[first + 1 :]:
+            if len(taken) + 1 + len(sentence) > chars:
+                break
+            taken += " " + sentence
+        return taken
+
+    runs = [run(first) for first in range(len(sentences))]
+    return max(runs, key=lambda r: (len(stems(r) & topic), bool(_FIGURE.search(r))))[:chars]
+
+
 @dataclass(frozen=True, slots=True)
 class Line:
     chat: Chat
     index: int
+    chars: int = TEXT_CHARS
+    topic: frozenset[str] = frozenset()
 
     @property
     def message(self) -> Message:
@@ -123,8 +162,8 @@ class Line:
     @property
     def text(self) -> str:
         """The message with its days and people worked out, without when it was sent."""
-        flat = " ".join(self.message.text.split())[:TEXT_CHARS]
-        return flat + _days(self.message) + self._same_day() + self._who()
+        said = part(self.message.text, self.topic, self.chars)
+        return said + _days(self.message) + self._same_day() + self._who()
 
     def _same_day(self) -> str:
         """ "the same day" is the last day the chat named."""
@@ -152,7 +191,8 @@ class Line:
 
 
 def numbered(lines: Sequence[Line]) -> str:
-    """The messages under a heading per chat and day."""
+    """The messages under a heading per chat and day. Gemma misread more near misses without the
+    numbers and with each chat named only once."""
     shown: list[str] = []
     heading = ""
     for n, line in enumerate(lines, 1):
@@ -177,6 +217,58 @@ def read_answer(reply: str) -> str:
     return not_found(str(answer).strip()) if answer else ""
 
 
+def _sources(look: Look, answer: str) -> tuple[Chat, ...]:
+    """The chats opened, and one only peeked at when the answer fits its messages best. The names
+    leave the Mac with the answer, so the other peeks are not named."""
+    said = stems(answer)
+
+    def fit(chat: Chat) -> int:
+        rows = next((rows for c, rows in look.shown if c.id == chat.id), [])
+        return len(said & stems(" ".join(Line(chat, i).text for i in rows)))
+
+    opened = tuple(look.opened.values())
+    best = max(look.peeked, key=fit, default=None)
+    if best is None or fit(best) <= max(map(fit, opened), default=0):
+        return opened
+    return (*opened, best)
+
+
+def prompt(model: ChatModel, look: Look, question: str, now: datetime) -> list[dict[str, str]]:
+    """What the model reads. Until it fits, messages are shortened, then left out of the look, the
+    least useful first."""
+    system = PROMPT.format(today=f"{local(now):%A %B %-d, %Y}")
+    order = look.least_useful()
+    best = {(c.id, i) for c, i in order[-BEST:]}
+    chars = {(c.id, i): BEST_CHARS if (c.id, i) in best else TEXT_CHARS for c, i in order}
+
+    def shorten(chat: Chat, index: int) -> None:
+        chars[chat.id, index] = SHORT_CHARS
+
+    def usual(chat: Chat, index: int) -> None:
+        chars[chat.id, index] = TEXT_CHARS
+
+    # The best matches are shortened too before any of them is left out.
+    others, matches = order[:-BEST], order[-BEST:]
+    steps = [(shorten, *found) for found in others]
+    steps += [(usual, *found) for found in matches]
+    steps += [(look.leave_out, *found) for found in others]
+    steps += [(shorten, *found) for found in matches]
+    steps += [(look.leave_out, *found) for found in matches[:-1]]
+    while True:
+        lines = [
+            Line(chat, i, chars[chat.id, i], look.topic) for chat, rows in look.shown for i in rows
+        ]
+        user = f"{numbered(lines)}\n\nQuestion: {question}"
+        over = model.tokens(system + user) - PROMPT_TOKENS
+        if over <= 0 or not steps:
+            return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        # Several at a time while it is far over: counting costs a few milliseconds.
+        for _ in range(max(1, over // LINE_TOKENS)):
+            if steps:
+                step, chat, index = steps.pop(0)
+                step(chat, index)
+
+
 def ask(
     model: ChatModel,
     chats: Sequence[Chat],
@@ -187,21 +279,15 @@ def ask(
 ) -> Answer:
     """From the chats that fit the question best; when they don't say, from the next best."""
     look = Look(chats, ranker)
-    system = PROMPT.format(today=f"{local(now):%A %B %-d, %Y}")
     answer, steps = NOT_FOUND, 0
     for show in (look.first, look.second):
         if not show(question):
             continue
-        lines = [Line(chat, i) for chat, rows in look.shown for i in rows]
-        user = f"{numbered(lines)}\n\nQuestion: {question}"
         steps += 1
-        reply = model.chat(
-            [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            REPLY_TOKENS,
-        )
+        reply = model.chat(prompt(model, look, question, now), REPLY_TOKENS)
         answer = read_answer(reply)
         if answer not in ("", NOT_FOUND):
-            return Answer("answered", answer, tuple(look.opened.values()), steps)
+            return Answer("answered", answer, _sources(look, answer), steps)
     opened = tuple(look.opened.values())
     if answer == NOT_FOUND:
         return Answer("not_found", NOT_FOUND, opened, steps)

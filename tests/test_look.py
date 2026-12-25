@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 
 from hearsay import evaluate
 from hearsay.answer import Line
+from hearsay.feed import Chat, from_rows
 from hearsay.look import LOOK_MESSAGES, Look
 
 
@@ -83,3 +86,123 @@ def test_the_first_look_shows_the_answer(name):
         look.first(case["question"])
         for term in case.get("expect_all", []):
             assert term in _text(look).casefold(), case["question"]
+
+
+def _five_dinners() -> tuple[Chat, ...]:
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    rows = [
+        ("Ravi Sato", "Dinner dinner plans, dinner reservation booked"),
+        ("Greta Voss", "The dinner reservation is at the Blue Fig"),
+        ("Hugo Bell", "Lovely dinner yesterday"),
+    ]
+    return tuple(
+        Chat(f"c{n}", "imessage", who, from_rows([[3, who, text], [2, who, "Long day"]], now))
+        for n, (who, text) in enumerate(rows)
+    )
+
+
+def test_the_next_chats_are_peeked_at_and_can_still_be_opened():
+    chats = _five_dinners()
+    look = Look(chats)
+    assert look.first("When is the dinner reservation with music?")
+    assert {c.name for c in look.peeked} == {"Hugo Bell"}
+    assert "Lovely dinner" in _text(look) and "c2" not in look.opened
+
+
+def test_no_peeks_when_someone_is_named():
+    look = Look(_five_dinners())
+    assert look.first("Where is dinner with Greta?")
+    assert _names(look) == ["Greta Voss"] and not look.peeked
+
+
+def _spread_out(*rows: tuple[str, str]) -> tuple[Chat, ...]:
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    return tuple(
+        Chat(
+            f"c{n}",
+            "imessage",
+            who,
+            from_rows([[5, who, "Hi"], [3, who, text], [1, who, "Ok"]], now),
+        )
+        for n, (who, text) in enumerate(rows)
+    )
+
+
+@pytest.mark.parametrize(
+    ("question", "rows", "answer"),
+    [
+        (
+            "What time is tennis with Petra?",
+            [("Petra Lund", "Tennis at 4:10?"), ("Milo Pike", "Petra says tennis is at 5:40 now")],
+            "5:40 now",
+        ),
+        (
+            "When is the electrician coming?",
+            [
+                ("Milo Pike", "We found a new electrician, Desmond"),
+                ("Desmond Rowe", "I can be there at 2:45"),
+            ],
+            "2:45",
+        ),
+        (
+            "When does Hana's sister get in?",
+            [("Hana Sato", "My sister Cleo is in town soon"), ("Cleo Sato", "My train is at 7:30")],
+            "7:30",
+        ),
+        (
+            "What time is Sparky getting to brunch?",
+            [
+                ("Milo Pike", "Everyone at work calls Elin Sparky"),
+                ("Elin Holm", "For brunch, I can be there at 6:45"),
+            ],
+            "6:45",
+        ),
+        (
+            "What time is Sparky getting to brunch?",
+            [
+                ("Milo Pike", "Everyone at work calls Elin Sparky"),
+                ("Elin Holm", "For brunch, I can be there at 6:45"),
+                ("Greta Voss", "You know Silas goes by Sparky now?"),
+                ("Silas Kemp", "For the hike, I can be there at 3:30"),
+            ],
+            "calls Elin Sparky",
+        ),
+    ],
+)
+def test_facts_in_two_chats_are_shown_together(question, rows, answer):
+    look = Look(_spread_out(*rows))
+    assert look.first(question) and answer in _text(look)
+
+
+def test_looking_again_shows_only_what_was_not_shown_from_any_chat():
+    now = datetime.fromisoformat("2027-01-20T17:00:00+00:00")
+    long = [[29 - n / 20, "Hana Sato", f"Long day number {n}"] for n in range(500)]
+    long[100] = [24, "Hana Sato", "The vet can see Biscuit at 4:10"]
+    vet = [[3, "Milo Pike", "Our vet moved to Elm Street"], [2.9, "Me", "good to know"]]
+    chats = (
+        Chat("c1", "imessage", "Hana Sato", from_rows(long, now)),
+        Chat("c2", "imessage", "Milo Pike", from_rows(vet, now)),
+    )
+    look = Look(chats)
+    assert look.first("What did Hana say about her day?")
+    first = {(c.id, i) for c, rows in look.shown for i in rows}
+    assert ("c1", 100) not in first
+    assert look.again("vet Biscuit")
+    second = {(c.id, i) for c, rows in look.shown for i in rows}
+    assert ("c1", 100) in second and ("c2", 0) in second and not first & second
+    assert look.again("vet Biscuit") is False
+
+
+def test_looking_again_brings_back_what_a_prompt_left_out(world):
+    look = Look(world[1])
+    assert look.first("What time is lunch with Grandpa Joe on Sunday?")
+    chat, rows = look.shown[0]
+    index = max(rows, key=lambda i: "lunch" in chat.messages[i].text.casefold())
+    look.leave_out(chat, index)
+    assert look.again("lunch Grandpa Joe")
+    assert any(c.id == chat.id and index in rows for c, rows in look.shown)
+
+
+def test_looking_again_for_what_nobody_said_finds_nothing(world):
+    look = Look(world[1])
+    assert not look.again("zzz qqq")
