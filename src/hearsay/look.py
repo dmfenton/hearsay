@@ -47,9 +47,6 @@ BUSY_FLOOR = 0.5
 REPLY = 0.9
 # The messages that match the question best go last, whatever they sound like.
 BEST = 10
-# A message this likely to be about a plan is kept beside those the model picks; it covered 48 of 60
-# loosely worded exchanges whole, where the model's own picks covered 32, for 2 messages more.
-PLAN_CHANGE = 0.5
 # Looking again: what being in the chat of someone named adds to a message, and the least it must
 # be worth to be shown.
 AGAIN_NAMED = 0.5
@@ -138,22 +135,6 @@ class Look:
     def topic(self) -> frozenset[str]:
         """The stems of what the last look was about."""
         return self._topic
-
-    def keep(self, picked: Sequence[tuple[Chat, int]]) -> None:
-        """Leave out all but these messages, and what the model tends to pass over: a later one in
-        the same chat that sounds like a change of plan ("Pablo can you?"), and the reply to it."""
-        first: dict[str, int] = {}
-        for chat, index in picked:
-            first[chat.id] = min(index, first.get(chat.id, index))
-        wanted = {(chat.id, index) for chat, index in picked}
-        for chat, rows in self.shown:
-            plans = self._rank.plans(chat)
-            for index in rows:
-                later = chat.id in first and index > first[chat.id]
-                if later and plans and plans[index] >= PLAN_CHANGE:
-                    wanted |= {(chat.id, index), (chat.id, index + 1)}
-        kept = [(c, [i for i in rows if (c.id, i) in wanted]) for c, rows in self.shown]
-        self.shown = [(c, rows) for c, rows in kept if rows]
 
     def leave_out(self, chat: Chat, index: int) -> None:
         self.shown = [
