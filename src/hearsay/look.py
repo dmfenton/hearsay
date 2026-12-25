@@ -43,8 +43,8 @@ BUSY_NEWEST = 4
 # The extra room is for messages that match, or sound like a plan, at least this well; 1 lost
 # changed plans in busy chats, and no floor showed a fifth more for nothing.
 BUSY_FLOOR = 0.5
-# Before the first mention, this many messages, and any that sound this much like a plan. Showing
-# everything that fits put small talk first, and the model misread short chats more often.
+# When a message refers back past the first mention, this many before it are shown too, and any
+# that sound this much like a plan. Shown every time, that small talk made the model misread more.
 EARLIER = 2
 EARLIER_PLAN = 0.7
 # When there is too much to read, a reply is worth this share of what it answers.
@@ -57,6 +57,11 @@ AGAIN_NAMED = 0.5
 AGAIN_FLOOR = 0.4
 ASKS_WHEN = re.compile(r"\b(when|schedule|what (time|days?)|which days?)\b", re.IGNORECASE)
 _WHEN = re.compile(rf"\b({'|'.join(WEEKDAYS)})s?\b|\b\d{{1,2}}(:\d\d|\s?[ap]m)\b", re.IGNORECASE)
+_REFERS_BACK = re.compile(
+    r"\bsame (place|spot|time|day|thing|one|as)\b|"
+    r"\b(usual|yours|hers|theirs|instead|rather|last time|plan b|the other one)\b",
+    re.IGNORECASE,
+)
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]+")
 
 
@@ -399,10 +404,10 @@ class Look:
         mentions = [i for i, score in enumerate(scores) if score >= best / 2]
         first = max(0, mentions[0] - LOOK_BEFORE)
         if end - first <= limit:
-            # "Same place" and "I'll do yours" refer back past the first mention.
-            room = range(max(0, end - limit), first)
-            earlier = {j for i in room if plans and plans[i] >= EARLIER_PLAN for j in (i, i + 1)}
-            return sorted(earlier | set(room[-EARLIER:]) | set(range(first, end)))
+            row = range(first, end)
+            if any(_REFERS_BACK.search(chat.messages[i].text) for i in row):
+                return self._earlier(plans, range(max(0, end - limit), first)) + list(row)
+            return list(row)
         if any(plans):
             return self._plan_talk(chat, scores, plans, limit * BUSY_ROOM)
         kept = set(range(end - LOOK_NEWEST, end))
@@ -416,6 +421,15 @@ class Look:
         while len(kept) < limit:
             kept.add(next(rest))
         return sorted(kept)
+
+    @staticmethod
+    def _earlier(plans: Sequence[float], room: range) -> list[int]:
+        """What a message may refer back to: the last few before, and any that sound like a plan."""
+        near = set(room[-EARLIER:])
+        for i in room:
+            if plans and plans[i] >= EARLIER_PLAN:
+                near |= {i, i + 1} & set(room)
+        return sorted(near)
 
     @staticmethod
     def _plan_talk(
