@@ -43,6 +43,10 @@ BUSY_NEWEST = 4
 # The extra room is for messages that match, or sound like a plan, at least this well; 1 lost
 # changed plans in busy chats, and no floor showed a fifth more for nothing.
 BUSY_FLOOR = 0.5
+# Before the first mention, this many messages, and any that sound this much like a plan. Showing
+# everything that fits put small talk first, and the model misread short chats more often.
+EARLIER = 2
+EARLIER_PLAN = 0.7
 # When there is too much to read, a reply is worth this share of what it answers.
 REPLY = 0.9
 # The messages that match the question best go last, whatever they sound like.
@@ -385,8 +389,6 @@ class Look:
         best = max(scores, default=0.0)
         end = len(chat.messages)
         plans = self._rank.plans(chat)
-        if limit < end and best > 0 and any(plans):
-            return self._plan_talk(chat, scores, plans, limit * BUSY_ROOM)
         # Without the boost for who wrote it, which would make a word in passing a mention.
         plain = max(self._rank.own(chat, topic), default=0.0)
         if self._asks_when and plain < self._rank.whole(topic) / 2:
@@ -397,8 +399,12 @@ class Look:
         mentions = [i for i, score in enumerate(scores) if score >= best / 2]
         first = max(0, mentions[0] - LOOK_BEFORE)
         if end - first <= limit:
-            # What came earlier in a short stretch: "same place" and "I'll do yours" refer back.
-            return self._tail(chat, limit)
+            # "Same place" and "I'll do yours" refer back past the first mention.
+            room = range(max(0, end - limit), first)
+            earlier = {j for i in room if plans and plans[i] >= EARLIER_PLAN for j in (i, i + 1)}
+            return sorted(earlier | set(room[-EARLIER:]) | set(range(first, end)))
+        if any(plans):
+            return self._plan_talk(chat, scores, plans, limit * BUSY_ROOM)
         kept = set(range(end - LOOK_NEWEST, end))
         # The best mention, the first, then the newest: a plan's start and where it went.
         top = max(mentions, key=lambda i: (scores[i], i))
